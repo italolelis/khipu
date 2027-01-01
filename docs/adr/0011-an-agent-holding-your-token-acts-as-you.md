@@ -2,7 +2,8 @@
 
 Date: 2026-10-05
 
-Status: Accepted. Narrows the non-negotiable "The model proposes; it never
+Status: Accepted. Narrowed by [ADR-0043](0043-khipu-calls-no-model-and-the-mcp-server-is-the-ai-interface.md): Khipu makes no model calls, so this now
+reads only "a token is its owner". Narrows the non-negotiable "The model proposes; it never
 assigns" in `AGENTS.md` to Khipu's own model calls.
 
 ## Context

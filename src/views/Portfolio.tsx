@@ -1,13 +1,11 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { NoData } from "@/views/NoData";
-import { Stat } from "@/components/ui/stat";
 import { Callout, Empty } from "@/components/ui/section";
 import { TONE_TEXT } from "@/components/ui/tone";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
-import { PORTFOLIO_NAV } from "@/lib/navigation";
 import type { PortfolioReading } from "@/services/portfolio";
 import { formatDate, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
@@ -15,14 +13,14 @@ import { Dt } from "@/components/ui/date-text";
 import { useDateFormat } from "@/components/ui/date-format";
 import { tradingDaysBehind } from "@/lib/prices/freshness";
 import {
-  analysePortfolio, CONCENTRATION_WARN, CRYPTO_LABEL, inferAssetClass,
+  analysePortfolio, CRYPTO_LABEL, inferAssetClass,
 } from "@/lib/portfolio";
-import { Allocation, Findings } from "@/components/portfolio/Allocation";
+import { Allocation, Concentration } from "@/components/portfolio/Allocation";
 import { Positions } from "@/components/portfolio/Positions";
 import { Today } from "@/components/portfolio/Today";
 import { MonthlyReturns } from "@/components/portfolio/MonthlyReturns";
-import { Dividends } from "@/components/portfolio/Dividends";
-import { Performance } from "@/components/portfolio/Performance";
+import { Dividends, dividendStats } from "@/components/portfolio/Dividends";
+import { Performance, performanceNotice, performanceStats } from "@/components/portfolio/Performance";
 import { Crypto } from "@/components/portfolio/Crypto";
 import { Realised } from "@/components/portfolio/Realised";
 import type { Performance as Perf } from "@/lib/performance";
@@ -30,58 +28,29 @@ import type { DividendSummary } from "@/lib/dividends";
 import type { FinanceData } from "@/lib/schema";
 import { portfolioHoldings } from "@/lib/selectors";
 import type { LotHolding, RealisedSummary } from "@/lib/lots";
-import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 
 /* ---------------------------------------------------------------------------
-   SEVEN QUESTIONS, NOT ONE SCROLL.
+   SEVEN READINGS, NOT ONE SCROLL.
 
-   This route used to answer "what do I own", "how has it done" and "what does
-   it pay me" on a single page: six sections, two charts, eleven stat tiles and
-   an AI assist, in one column. Adding anything meant a longer scroll past
-   sections that described less and less — including "By geography", which
-   describes none of this portfolio at all.
+   This route used to answer "what do I own", "how has it done" and "what does it pay me"
+   on a single page: six sections, two charts and eleven stat tiles in one column. It is a
+   list of readings: one hero, one notices slot, and exactly one body below them.
+   `PORTFOLIO_VIEWS` in `lib/navigation.ts` says which, and why Holdings is one again.
 
-   So it becomes a list of readings: one hero, one notices slot, one assist, and
-   exactly one body below them. THREE, THEN FIVE, NOW SEVEN — and the last step is
-   the one worth reading, because it was measured rather than felt. Splitting the
-   route into five left two of the five at 2.8 screens each, still several questions
-   on one scroll: a split fixes the level it is applied at and says nothing about
-   the level below. `PORTFOLIO_VIEWS` in `lib/navigation.ts` records what came apart
-   and what deliberately did not.
+   WHY THE HERO AND THE CAVEAT STAY AT PAGE LEVEL, for every reading but Crypto and Today.
+   The priced-coverage warning is load-bearing: it says the figures are cost basis, not
+   market value. Under a per-view arrangement it would either be repeated on every view or
+   vanish from most, and the second is how a reader ends up trusting a number the app has
+   already disclaimed.
 
-   THE COUNT IS NOT LOAD-BEARING IN THIS FILE — adding a reading is a list entry
-   there and a body here. It IS pinned in one place, `smoke.spec.ts`, which reads
-   the list and demands a marker per reading, so a reading cannot be added without
-   something asserting it renders.
+   EACH READING IS A ROUTE (ADR-0030, khipu-private#410), and this file is the one view that
+   draws them all, given the reading by the tab's page. `getPortfolioPage` reads only what
+   its reading draws, so Holdings pays for the holdings and streams its line in after, and
+   the 331ms performance walk holds up Returns and By month alone.
 
-   Nothing is computed differently — the route calls `analysePerformance` once in
-   `app/(dashboard)/portfolio/page.tsx` and this view hands the same object down
-   whichever body is showing.
-
-   WHY THE HERO AND THE CAVEAT STAY AT PAGE LEVEL — for every reading but Crypto and Today. The priced-coverage warning
-   is load-bearing: it says the figures are cost basis, not market value. Under
-   a per-view arrangement it would either be repeated on every view or vanish
-   from most, and the second is how a reader ends up trusting a number the app
-   has already disclaimed. Same argument for the assist, and docs/concepts/design.md's rule that
-   there is one AI affordance per page, in one place.
-
-   EACH READING IS A ROUTE NOW (ADR-0030, khipu-private#410), and this file is still the one
-   view that draws all eight, given the reading by the tab's page. The earlier
-   argument for keeping the view in the query string, that the readings were one
-   dataset and a route per reading would re-walk two thousand days to change a
-   `div`, no longer holds: `getPortfolioPage` reads only what its reading draws, so
-   Allocation and Positions pay for holdings and nothing else, and the 331ms
-   performance walk is paid by Returns and By month alone.
-
-   THE PROPS THAT ARE OPTIONAL ARE THE ONES A READING MAY NOT HAVE READ. A prop
-   that is absent was not computed; `performance: null` means computed, and there
-   are no trades. The two are different facts and the empty states below depend
-   on the difference.
-
-   THE SWITCH-VS-TAB AUDIT, recorded in docs/agents/navigation.md: the eight stay
-   tabs (each is a question a reader arrives with, and each has its own empty
-   state); the Returns chart's range, Dividends' by-payer/by-month switch and the
-   Positions column toggle are switches inside their cards.
+   THE PROPS THAT ARE OPTIONAL ARE THE ONES A READING MAY NOT HAVE READ. A prop that is
+   absent was not computed; `performance: null` means computed, and there are no trades.
+   The two are different facts and the empty states below depend on the difference.
 --------------------------------------------------------------------------- */
 
 /**
@@ -106,7 +75,7 @@ function NoTrades() {
 type MonthlyPerf = Pick<Perf, "byMonth" | "tradesWithheld">;
 
 export function Portfolio({
-  reading: view, data, dividends, performance, lots, realised, hasTrades, holdingPeriod, lotsAsOf,
+  reading: view, data, dividends, performance, lots, realised, hasTrades, lotsAsOf, figure,
 }: ({
   /** Which tab this is, from the route. */
   reading: "months";
@@ -117,6 +86,8 @@ export function Portfolio({
   performance?: Perf | null;
 }) & {
   data: FinanceData;
+  /** Holdings only: the value over time, streamed in under the figure. */
+  figure?: ReactNode;
   /** Income only. */
   dividends?: DividendSummary;
   /** Crypto only. `securityId` → its open lots, each with how long it has been held. */
@@ -131,8 +102,6 @@ export function Portfolio({
   realised?: RealisedSummary;
   /** Realised's empty-state test: whether any trade is on record. */
   hasTrades?: boolean;
-  /** The reader's jurisdiction rule, absent for most of them. */
-  holdingPeriod?: CryptoHoldingPeriod;
   /** The date the lots were aged against, read once on the server. */
   lotsAsOf?: string;
 }) {
@@ -156,7 +125,6 @@ export function Portfolio({
   /* A HOOK, SO ABOVE EVERY EARLY RETURN. */
   const askedYear = useSearchParams().get("year");
   const year = askedYear && /^\d{4}$/.test(askedYear) ? askedYear : null;
-  const current = PORTFOLIO_NAV.items.find((v) => v.key === view)!;
 
   if (!data.holdings.length) {
     return (
@@ -216,7 +184,7 @@ export function Portfolio({
     <Crypto
       summary={a} currency={currency}
       hasCustodyAccount={data.accounts.some((x) => x.kind === "custody")}
-      lots={lots ?? {}} holdingPeriod={holdingPeriod} asOf={lotsAsOf ?? ""}
+      lots={lots ?? {}} asOf={lotsAsOf ?? ""}
     />
   );
   if (view === "crypto" && a.positions.some((p) => inferAssetClass(p) === CRYPTO_LABEL)) return crypto;
@@ -248,7 +216,7 @@ export function Portfolio({
              so the label says which, read from the same `?year=` the Service
              parsed. A year's net under an unqualified label is the defect
              `lots.ts` § the totals' scope exists to prevent. */
-          label={year ? `Realised, net, ${year}` : "Realised, net"}
+          label={year ? `Realised gains, net, ${year}` : "Realised gains, net"}
           value={<Money n={realised.net} currency={currency} signed />}
           note={realised.refused.total > 0
             ? `${realised.refused.total} ${realised.refused.total === 1 ? "trade" : "trades"} the lots could not match ${realised.refused.total === 1 ? "is" : "are"} not in this net`
@@ -259,12 +227,10 @@ export function Portfolio({
 
   return (
     <Page
-      /* One figure, its gain beside it, and the two the gain cannot answer.
-         The concentration pair moved into the positions table's own header,
-         where the reader is already looking at the positions they describe. */
+      /* One figure, its gain beside it, and what the gain is measured against. */
       hero={own ??
         <Hero
-          label={a.pricedCoverage >= 99.5 ? "Portfolio" : "Portfolio (partly priced)"}
+          label={a.pricedCoverage >= 99.5 ? "Portfolio value" : "Portfolio value, partly priced"}
           value={<Money n={a.total} currency={currency} />}
           /* THE GAIN'S ABSENCE IS STATED WHERE THE GAIN GOES. It used to vanish,
              with the reasoning in a `Callout` above — which is collapsible, so a
@@ -283,20 +249,20 @@ export function Portfolio({
             : {
               delta: {
                 amount: a.gain, pct: a.gainPct, currency,
-                /* COST IS NET CASH INVESTED, not an average cost: after a partial sell
-                   the proceeds came off the cost, so a gain already realised on the part
-                   sold is inside what is shown as unrealised (DG-9). Said, not fixed. */
-                of: "unrealised, against cost — cost = net cash invested; includes gains already realised on partial sells",
+                of: a.gain >= 0 ? "more than you paid in" : "less than you paid in",
               },
             })}
           note={
             <>
-              <Money n={a.costTotal} currency={currency} /> paid in · {a.positions.length} positions
-              {a.byBroker.length > 1 && ` at ${a.byBroker.length} brokers`}, across{" "}
-              {a.byAssetClass.length} asset classes
-              {a.pricedCoverage < 99.5 && ` · only ${pct(a.pricedCoverage, 0)} priced`}
-              {asOf && <>
-                {" · "}
+              {/* COST IS NET CASH INVESTED, not an average cost: after a partial sell the
+                  proceeds came off the cost, so a gain already realised on the part sold is
+                  inside what is shown (DG-9). Said, not fixed. */}
+              <Money n={a.costTotal} currency={currency} /> paid in, after taking off what you
+              sold, so a profit already taken is in the gain.{" "}
+              {a.pricedCoverage < 99.5
+                ? <>Only {pct(a.pricedCoverage, 0)} of it is priced</>
+                : <>All {a.positions.length} positions are priced</>}
+              {asOf ? <>, to{" "}
                 <span
                   className={behind ? TONE_TEXT.warn : undefined}
                   /* THE TOOLTIP OBEYS THE READER'S FORMAT TOO. It is prose the
@@ -309,9 +275,9 @@ export function Portfolio({
                       + "is only as current as its oldest part."
                     : undefined}
                 >
-                  priced to <Dt iso={asOf} />
-                </span>
-              </>}
+                  <Dt iso={asOf} />
+                </span>.
+              </> : "."}
             </>
           }
         />
@@ -321,7 +287,7 @@ export function Portfolio({
          Net worth puts the same kind of number at y=222. The claim is what the
          reader needs on arrival; the reasoning is a paragraph they read once.
          So the claim stays and the paragraph folds. */
-      notices={!own && (a.pricedCoverage < 99.5 || a.gainExcludes.length > 0) && (<>
+      notices={!own && (<>
         {a.pricedCoverage < 99.5 && (
           <Callout
             variant="warn"
@@ -332,7 +298,7 @@ export function Portfolio({
             them, reconstructed from trade history. The allocation percentages are still
             meaningful — they are shares of the total either way — but comparing a partly-priced
             total against the full cost base produces a gain figure that is simply wrong, so it is
-            withheld rather than estimated. Add values inline on <strong>Positions</strong>.
+            withheld rather than estimated. Add a value in the <strong>Worth</strong> column on Holdings.
           </Callout>
         )}
         {/* THE GAIN SAYS WHAT IT DOES NOT COVER. A position with shares and no cost
@@ -349,53 +315,24 @@ export function Portfolio({
             gain, so they are left out of the gain figure.
           </Callout>
         )}
+        {view === "returns" && performance && performanceNotice(performance)}
       </>)}
-      /* THE CONCENTRATION PAIR BELONGS TO THE TWO READINGS ABOUT WHAT IS HELD. On
-         Returns or Income it is a figure about a different question under a hero
-         that is not about it (khipu-private#410). */
-      stats={(view === "allocation" || view === "positions") && (<>
-        <Stat
-          label="Largest position" value={pct(a.concentration.top1)}
-          tone={a.concentration.top1 > CONCENTRATION_WARN ? "warn" : "default"}
-          note={a.positions[0]?.name.slice(0, 28)}
-        />
-        <Stat
-          label="Top 3 concentration" value={pct(a.concentration.top3)}
-          tone={a.concentration.top3 > 60 ? "warn" : "default"}
-          note={`Herfindahl ${a.concentration.herfindahl.toLocaleString()}`}
-        />
-      </>)}
+      stats={view === "returns" ? performance && performanceStats(performance, currency)
+        : view === "income" ? dividends && dividendStats(dividends, currency) : undefined}
+      figure={view === "holdings" ? figure : undefined}
     >
-      {/* THE BLURB STAYS AND THE SWITCHER DOES NOT. The rail says which readings
-          exist and which one is open; this says what the open one is FOR, which is
-          the half a nine-character label cannot carry. The same three classes
-          `Section` gives its own description, `leading-relaxed` INCLUDED —
-          dropping it is the exact drift docs/concepts/design.md records, one paragraph set at
-          two line heights depending on which file it was written in. */}
-      {/* `data-slot`, because a test measures where this lands. It is the last
-          thing above the view body now that the switcher has gone, so its y is
-          the running total of the hero, the notice, the stat row and the assist —
-          which is what catches a view that renders one of those itself. */}
-      <p data-slot="view-blurb" className="text-[12.5px] leading-relaxed text-muted-foreground">
-        {current.blurb}
-      </p>
-
-      {/* THE SHAPE, AND WHAT IS WRONG WITH THE SHAPE. Both are statements about the
-          portfolio rather than about a row, which is why the findings come with the
-          bar and not with the table — and why they are one line under it rather
-          than two collapsed warning cards above it, which is what this route
-          opened on before it was ever split. */}
-      {view === "allocation" && (
+      {/* THE SHAPE, THEN THE ROWS THAT MAKE IT. The order is the point: this route once
+          opened on two warning cards, and a reader met their portfolio as a list of
+          complaints about it before finding out what they owned. */}
+      {view === "holdings" && (
         <>
-          <Allocation summary={a} currency={currency} />
-          <Findings summary={a} currency={currency} />
+          <div className="grid gap-x-16 gap-y-10 lg:grid-cols-2">
+            <Allocation summary={a} currency={currency} />
+            <Concentration summary={a} />
+          </div>
+          <Positions summary={a} currency={currency} accountNames={accountNames} />
         </>
       )}
-
-      {view === "positions" && (
-        <Positions summary={a} currency={currency} accountNames={accountNames} />
-      )}
-
 
       {/* NO CURVE IS AN ANSWER, and it has to be given as one. Returns are
           reconstructed from trade history; a broker that exported positions

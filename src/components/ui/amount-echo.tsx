@@ -41,7 +41,7 @@ export function AmountEcho({ text, currency, unit }: {
     : `${value.toLocaleString("en-GB", { maximumFractionDigits: 4 })}${unit ? ` ${unit}` : ""}`;
 
   return (
-    <span className={`text-[11px] leading-snug tnum ${ambiguous ? "text-[var(--warn)]" : "text-muted-foreground"}`}>
+    <span className={`text-sm  tnum ${ambiguous ? "text-[var(--warn)]" : "text-muted-foreground"}`}>
       = {shown}
       {ambiguous && " — read as thousands, not a decimal"}
     </span>

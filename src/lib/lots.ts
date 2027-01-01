@@ -1,4 +1,3 @@
-import { periodPassesOn } from "@/lib/holding-period";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "@/lib/page-size";
 
 /* ---------------------------------------------------------------------------
@@ -396,6 +395,11 @@ export type RealisedYear = {
    * row is the one who needs to know.
    */
   refused: number;
+  /**
+   * Of `refused`, the ones that were units leaving for no consideration. NOT SALES, so a year
+   * with nothing else in it sold nothing: its zeroes are measured, not missing.
+   */
+  transferred: number;
 };
 
 /** One trade the ledgers could not account for, with what went unaccounted. */
@@ -506,17 +510,20 @@ export type RealisedSummary = {
  */
 const yearOf = (iso: string) => Number(iso.slice(0, 4));
 
-export function summariseDisposals(
+/**
+ * The whole selection, unsliced: every sale and every refusal, newest first, and
+ * the totals over them. THE ONE DERIVATION: the tab takes a page of it and a
+ * sample of the refusals (`summariseDisposals`), the API pages through both.
+ */
+export type RealisedRecord = Pick<RealisedSummary, "years" | "net" | "cost" | "proceeds" | "from" | "to"> & {
+  rows: RealisedDisposal[];
+  refusals: RealisedRefusal[];
+};
+
+export function recordDisposals(
   ledgers: Iterable<readonly [string, LotLedger]>,
-  opts: {
-    names?: Map<string, string>;
-    /** Calendar year to narrow to. Absent means the whole record. */
-    year?: number;
-    page?: number;
-    pageSize?: number;
-  } = {},
-): RealisedSummary {
-  const pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
+  opts: { names?: Map<string, string>; year?: number } = {},
+): RealisedRecord {
   const inYear = (iso: string) => opts.year === undefined || yearOf(iso) === opts.year;
 
   const every: RealisedDisposal[] = [];
@@ -526,9 +533,13 @@ export function summariseDisposals(
      "the first 25 of whichever securities came back first". */
   const refusedEvery: RealisedRefusal[] = [];
   const refusedByYear = new Map<number, number>();
+  const transferredByYear = new Map<number, number>();
   for (const [securityId, ledger] of ledgers) {
     for (const f of ledger.refusals) {
       refusedByYear.set(yearOf(f.date), (refusedByYear.get(yearOf(f.date)) ?? 0) + 1);
+      if (f.kind === "transferred") {
+        transferredByYear.set(yearOf(f.date), (transferredByYear.get(yearOf(f.date)) ?? 0) + 1);
+      }
       if (!inYear(f.date)) continue;
       refusedEvery.push({
         securityId,
@@ -566,11 +577,12 @@ export function summariseDisposals(
   for (const year of refusedByYear.keys()) {
     byYear.set(year, {
       year, sales: 0, cost: 0, proceeds: 0, net: 0, refused: refusedByYear.get(year) ?? 0,
+      transferred: transferredByYear.get(year) ?? 0,
     });
   }
   for (const d of every) {
     const year = yearOf(d.date);
-    const y = byYear.get(year) ?? { year, sales: 0, cost: 0, proceeds: 0, net: 0, refused: 0 };
+    const y = byYear.get(year) ?? { year, sales: 0, cost: 0, proceeds: 0, net: 0 };
     byYear.set(year, {
       year,
       sales: y.sales + 1,
@@ -578,6 +590,7 @@ export function summariseDisposals(
       proceeds: y.proceeds + d.proceeds,
       net: y.net + d.gain,
       refused: refusedByYear.get(year) ?? 0,
+      transferred: transferredByYear.get(year) ?? 0,
     });
   }
   const years = [...byYear.values()].sort((a, b) => b.year - a.year);
@@ -597,6 +610,35 @@ export function summariseDisposals(
   all.sort((a, b) =>
     b.date.localeCompare(a.date) || a.securityId.localeCompare(b.securityId));
 
+  refusedEvery.sort((a, b) => b.date.localeCompare(a.date) || a.securityId.localeCompare(b.securityId));
+
+  return {
+    rows: all,
+    years,
+    refusals: refusedEvery,
+    net: all.reduce((s, d) => s + d.gain, 0),
+    cost: all.reduce((s, d) => s + d.cost, 0),
+    proceeds: all.reduce((s, d) => s + d.proceeds, 0),
+    // `at()` rather than an index: the empty case has to be undefined, not a
+    // read past the end that TypeScript would let through as a string.
+    from: all.at(-1)?.date,
+    to: all.at(0)?.date,
+  };
+}
+
+export function summariseDisposals(
+  ledgers: Iterable<readonly [string, LotLedger]>,
+  opts: {
+    names?: Map<string, string>;
+    /** Calendar year to narrow to. Absent means the whole record. */
+    year?: number;
+    page?: number;
+    pageSize?: number;
+  } = {},
+): RealisedSummary {
+  const pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
+  const { rows: all, refusals, ...totals } = recordDisposals(ledgers, opts);
+
   const total = all.length;
   /* At least one page, so an empty record is page 1 of 1 rather than of 0 —
      which prints as "1 / 0" on the control and reads as a broken app. */
@@ -604,23 +646,11 @@ export function summariseDisposals(
   const page = Math.min(Math.max(Math.trunc(opts.page ?? 0), 0), pageCount - 1);
 
   return {
+    ...totals,
     rows: all.slice(page * pageSize, page * pageSize + pageSize),
-    years,
     total, page, pageCount, pageSize,
     ...(opts.year === undefined ? {} : { year: opts.year }),
-    net: all.reduce((s, d) => s + d.gain, 0),
-    cost: all.reduce((s, d) => s + d.cost, 0),
-    proceeds: all.reduce((s, d) => s + d.proceeds, 0),
-    refused: {
-      total: refusedEvery.length,
-      shown: [...refusedEvery]
-        .sort((a, b) => b.date.localeCompare(a.date) || a.securityId.localeCompare(b.securityId))
-        .slice(0, REFUSALS_SHOWN),
-    },
-    // `at()` rather than an index: the empty case has to be undefined, not a
-    // read past the end that TypeScript would let through as a string.
-    from: all.at(-1)?.date,
-    to: all.at(0)?.date,
+    refused: { total: refusals.length, shown: refusals.slice(0, REFUSALS_SHOWN) },
   };
 }
 
@@ -661,61 +691,28 @@ export function parseDisposalWindow(
 /* ---------------------------------------------------------------------------
    How long a lot has been held.
 
-   `GLOSSARY.md` already defines a holding period for property: a date after which
-   selling is treated differently, counted from a stated event. This is the same
-   term applied to a lot of a coin, and the same discipline — A DATE AND AN
-   ELAPSED TIME, never a tax position, a recommendation, or a figure net of
-   anything. The rule itself lives in the jurisdiction pack, so it arrives with
-   its statute attached and a country that has none says nothing.
+   A DATE AND AN ELAPSED TIME, never a tax position, a recommendation, or a figure
+   net of anything. Whether a holding period had passed came from the jurisdiction
+   pack's rule for coins; the packs left core (#177, ADR-0044), so a lot states its
+   age and nothing that age would mean anywhere.
 --------------------------------------------------------------------------- */
 
-/** A lot, with how long it has been held and whether that matters yet. */
+/** A lot, with how long it has been held. */
 export type LotHolding = Lot & {
   /** Days from acquisition to the date asked about. Never negative. */
   heldDays: number;
-  /**
-   * Whether the holding period has passed.
-   *
-   * UNDEFINED WHERE NO RULE IS KNOWN, and that is not the same as `false`. A
-   * `false` here would read on screen as "this has not passed yet" — a claim
-   * about tax treatment for a jurisdiction this app has never researched. The
-   * caller must render undefined as silence.
-   */
-  passed?: boolean;
-  /** The date it passes, when it has not yet. Absent once it has. */
-  passesOn?: string;
 };
 
 const DAY = 86_400_000;
 
-/**
- * One lot's holding status as at `asOf`.
- *
- * `rule` comes from the jurisdiction pack and is optional because most packs
- * carry none. Passing nothing is the ordinary case, not an error.
- */
-export function lotHoldingStatus(
-  lot: Lot, asOf: string, rule?: { years: number },
-): LotHolding {
+/** One lot's age as at `asOf`. */
+export function lotHoldingStatus(lot: Lot, asOf: string): LotHolding {
   const from = Date.parse(`${lot.date}T00:00:00Z`);
   const at = Date.parse(`${asOf}T00:00:00Z`);
   /* CLAMPED AT ZERO. A feed with a date in the future would otherwise report a
-     negative age, and — worse — an anniversary already behind us, so a lot
-     acquired tomorrow would read as one whose period has passed. */
+     negative age. */
   const heldDays = Number.isFinite(from) && Number.isFinite(at)
     ? Math.max(0, Math.round((at - from) / DAY))
     : 0;
-
-  if (!rule) return { ...lot, heldDays };
-
-  /* THE COUNTING RULE IS `lib/holding-period`, NOT INLINE HERE, and it was
-     inline here first. §187(1)/§188 BGB is a legal rule about dates rather than
-     anything to do with lots, and property computes the same one from the same
-     statute — two implementations, which had already produced two different
-     dates for one reader before they were merged. */
-  const passesOn = periodPassesOn(lot.date, rule.years);
-  if (!passesOn) return { ...lot, heldDays };
-  const passed = at >= Date.parse(`${passesOn}T00:00:00Z`) && heldDays > 0;
-
-  return passed ? { ...lot, heldDays, passed } : { ...lot, heldDays, passed, passesOn };
+  return { ...lot, heldDays };
 }

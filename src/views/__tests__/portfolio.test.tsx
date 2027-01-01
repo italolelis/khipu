@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
-import { atReading, heroOf, mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
+import { atReading, heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
 
 mockNavigation("/portfolio");
 
@@ -9,6 +9,7 @@ const { Portfolio } = await import("@/views/Portfolio");
 const { PORTFOLIO_VIEWS } = await import("@/lib/navigation");
 const { financeSchema } = await import("@/lib/schema");
 const { TodayReading } = await import("@/components/portfolio/Today");
+const { sumLive } = await import("@/lib/prices/yahoo-live");
 import type { FinanceData } from "@/lib/schema";
 import type { PortfolioReading } from "@/services/portfolio";
 import type { DividendSummary } from "@/lib/dividends";
@@ -76,7 +77,7 @@ const draw = (opts: {
      Service, which `demo-fixture.test.ts` does. `hasTrades` mirrors the old
      `performance !== null` so the Realised empty states keep their fixtures. */
   <Portfolio
-    reading={opts.reading ?? "allocation"}
+    reading={opts.reading ?? "holdings"}
     data={opts.data ?? data()}
     dividends={dividends()}
     performance={opts.performance ?? null}
@@ -98,24 +99,19 @@ test("THE PAGE CONTRACT, ON EVERY READING AND ON NONE", () => {
   pageContract(draw({ data: data({ holdings: [] }) }), "/portfolio, nothing imported");
 });
 
-test("and each reading says what it is for, rather than relying on a nine-character label", () => {
-  for (const v of PORTFOLIO_VIEWS) {
-    assert.match(reading(draw({ reading: v.key as PortfolioReading })),
-      new RegExp(v.blurb.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-      `/portfolio/${v.key} dropped its blurb`);
-  }
-});
-
-test("THE TABS THAT ARE NOT ABOUT WHAT IS HELD DO NOT CARRY ITS CONCENTRATION TILES", () => {
-  /* Largest position and top-3 concentration answer Allocation and Positions.
-     Under Returns or Income they are a figure about a different question (khipu-private#410). */
-  for (const key of ["allocation", "positions"] as const) {
-    assert.deepEqual(tiles(draw({ reading: key })).map((t) => t.label),
-      ["Largest position", "Top 3 concentration"], `/portfolio/${key}`);
-  }
+test("HOLDINGS IS THE SHAPE AND THEN THE ROWS, and no other tab carries either", () => {
+  /* The two were tabs of their own (ADR-0048 merged them): the shape first, so a reader meets
+     what they own before a table of it. Under Returns or Income the concentration is a figure
+     about a different question (khipu-private#410). */
+  const three = data({ holdings: [holding(), ...["B Fund", "C Fund", "D Fund"].map((name, i) =>
+    holding({ name, isin: `IE00B4L5Y98${i}`, securityId: `IE00B4L5Y98${i}`, marketValue: 10_000 - i }))] });
+  const read = reading(draw({ data: three }));
+  const at = (re: RegExp) => { const i = read.search(re); assert.ok(i >= 0, `${re} is not on Holdings`); return i; };
+  assert.ok(at(/% is in Equity ETF|% is in /) < at(/Your top three positions are \d+% of it/));
+  assert.ok(at(/Your top three positions are/) < at(/\nPositions\n/));
+  assert.match(read, /1 more/, "the rest is counted, not dropped");
   for (const key of ["returns", "months", "income", "realised"] as const) {
-    const labels = tiles(draw({ reading: key })).map((t) => t.label);
-    assert.ok(!labels.includes("Largest position"), `/portfolio/${key} still shows the concentration tiles`);
+    assert.doesNotMatch(reading(draw({ reading: key, data: three })), /Your top three positions/, `/portfolio/${key} still shows the concentration`);
   }
 });
 
@@ -134,11 +130,11 @@ test("REALISED NAMES THE YEAR ITS FIGURE IS FOR, because the totals are the sele
   atReading("year=2024");
   const html = draw({ reading: "realised" });
   atReading("");
-  assert.match(reading(html), /Realised, net, 2024/);
+  assert.match(reading(html), /Realised gains, net, 2024/);
   atReading("year=twenty");
   const loose = reading(draw({ reading: "realised" }));
   atReading("");
-  assert.doesNotMatch(loose, /Realised, net, /, "a malformed year was labelled as one");
+  assert.doesNotMatch(loose, /Realised gains, net, /, "a malformed year was labelled as one");
 });
 
 test("THE GAIN IS SHOWN WHERE EVERY POSITION IS PRICED", () => {
@@ -148,8 +144,8 @@ test("THE GAIN IS SHOWN WHERE EVERY POSITION IS PRICED", () => {
 
   assert.equal(hero.value, "€72,000");
   assert.equal(hero.withheld, false);
-  assert.match(reading(html), /\+€12,000/);
-  assert.match(reading(html), /unrealised, against cost/);
+  assert.match(reading(html), /€12,000/);
+  assert.match(reading(html), /more than you paid in/);
 });
 
 test("A PARTLY-PRICED PORTFOLIO WITHHOLDS THE GAIN AND SAYS WHAT IS MISSING", () => {
@@ -167,10 +163,10 @@ test("A PARTLY-PRICED PORTFOLIO WITHHOLDS THE GAIN AND SAYS WHAT IS MISSING", ()
   const read = reading(html);
 
   assert.match(read, /gain needs every position priced/);
-  assert.match(read, /Portfolio \(partly priced\)/, "the label says so too, not only the caveat");
+  assert.match(read, /Portfolio value, partly priced/, "the label says so too, not only the caveat");
   assert.match(read, /1 of 2 positions have no market value/);
   assert.match(read, /those\s*figures are cost basis, and performance is not shown/);
-  assert.doesNotMatch(read, /unrealised, against cost/);
+  assert.doesNotMatch(read, /more than you paid in/);
 });
 
 test("and with no cost recorded it says that instead, because the whole value would read as gain", () => {
@@ -197,9 +193,9 @@ test("A POSITION WITH NO KNOWN COST IS LEFT OUT OF THE GAIN, AND NAMED WHERE THE
   });
   const read = reading(html);
 
-  assert.match(read, /\+€12,000/, "the unknown-cost position's value was counted as gain");
+  assert.match(read, /€12,000/, "the unknown-cost position's value was counted as gain");
   assert.match(read, /gain excludes Gamma Holdings — cost not derivable from the\s*imported history/);
-  assert.match(read, /cost = net cash invested; includes gains already realised on partial sells/);
+  assert.match(read, /after taking off what you\s*sold, so a profit already taken is in the gain/);
 });
 
 test("THE PRICED-TO DATE IS THE OLDEST STAMP, because a sum is only as current as its stalest term", () => {
@@ -212,7 +208,7 @@ test("THE PRICED-TO DATE IS THE OLDEST STAMP, because a sum is only as current a
     }),
   }));
 
-  assert.match(read, /priced to/);
+  assert.match(read, /are priced, to/);
   assert.match(read, /2026-06-01|01\.06\.2026|Jun/, "the older of the two dates");
   assert.doesNotMatch(read, /2026-08-28|28\.08\.2026/);
 });
@@ -235,13 +231,6 @@ test("and a hand-entered value cannot make the feed look stale, because no refre
   }));
 
   assert.doesNotMatch(read, /2024-01-01|01\.01\.2024/);
-});
-
-test("the two tiles are concentration, and the largest position is named", () => {
-  const labels = tiles(draw()).map((t) => t.label);
-
-  assert.deepEqual(labels, ["Largest position", "Top 3 concentration"]);
-  assert.match(reading(draw()), /Vanguard FTSE All-World/);
 });
 
 test("NO CURVE IS AN ANSWER, AND IT IS GIVEN AS ONE — on both readings drawn from the index", () => {
@@ -284,7 +273,7 @@ test("A COIN IS A QUANTITY IN COIN UNITS, under a heading that does not say Shar
     lots: {
       "coin:BTC": [{
         date: "2024-03-11", quantity: 0.00456422, unitCost: 43_842,
-        heldDays: 901, passed: true,
+        heldDays: 901,
       }],
     },
   }));
@@ -318,28 +307,25 @@ test("WITH NOTHING IMPORTED IT ASKS FOR THE TRADE HISTORY, not just today's posi
   assert.match(read, /import as\s*far back as the broker will export/);
 });
 
-test("WHAT IS WRONG WITH THE SHAPE IS ONE LINE HERE, and the detail is on Insights", () => {
-  /* The Allocation reading carried a folded "Worth a look" box that opened to a
-     full screen — every duplicate, every overlap, its member funds and a note
-     on each — restating findings `/insights` already ranks with everything
-     else. ADR 0006: an observation belongs on the one surface for them. This
-     reading keeps the COUNT, because a reader looking at the shape should know
-     something about it is flagged, and where to read it. */
+test("WHAT THE COUNT OF POSITIONS HIDES IS ONE SENTENCE UNDER THE BAR, not the detail", () => {
+  /* The Allocation reading carried a folded "Worth a look" box that opened to a full screen:
+     every duplicate, every overlap, its member funds and a note on each. A reader looking at
+     the shape should know something about it is flagged, in a sentence that names it. */
   const html = draw({
     data: data({
       accounts: [
         { id: "a1", name: "Depot", institution: "Trade Republic", kind: "brokerage", balance: 0, baseBalance: 0 },
         { id: "a2", name: "Invest", institution: "Trading 212", kind: "brokerage", balance: 0, baseBalance: 0 },
       ],
-      holdings: [holding({ accountId: "a1" }), holding({ accountId: "a2", shares: 100, value: 10_000, costBasis: 10_000, marketValue: 12_000 })],
+      holdings: [holding({ accountId: "a1" }), holding({ accountId: "a2", shares: 100, value: 10_000, costBasis: 10_000, marketValue: 12_000 }),
+        ...["B Fund", "C Fund"].map((name, i) => holding({ name, isin: `IE00B4L5Y98${i}`, securityId: `IE00B4L5Y98${i}`, marketValue: 100 }))],
     }),
   });
   const read = reading(html);
 
-  assert.match(read, /1 held at two brokers/, "the reading no longer says anything is flagged");
-  assert.match(html, /href="\/insights"/, "the count does not say where the detail is");
+  assert.match(read, /Vanguard FTSE All-World is held at two brokers, and is one position/);
   assert.doesNotMatch(read, /Same instrument, two brokers/,
-    "the full duplicate list is still here, restating Insights");
+    "the full duplicate list is back on the shape reading");
 });
 
 /* PRIVACY MODE (khipu-private#369): every reading, each its own test, so a failure names
@@ -387,7 +373,7 @@ const sold = (): RealisedSummary => realised({
     quantity: 10, cost: 1_000.5, proceeds: 1_250.25, gain: 249.75,
     consumed: [{ date: "2024-03-11", quantity: 10, unitCost: 100.05 }],
   }],
-  years: [{ year: 2026, sales: 1, cost: 1_000.5, proceeds: 1_250.25, net: 249.75, refused: 0 }],
+  years: [{ year: 2026, sales: 1, cost: 1_000.5, proceeds: 1_250.25, net: 249.75, refused: 0, transferred: 0 }],
   total: 1, net: 249.75, cost: 1_000.5, proceeds: 1_250.25, from: "2026-05-11", to: "2026-05-11",
 });
 
@@ -411,7 +397,7 @@ const READING_BODY: Record<string, () => string> = {
   crypto: () => draw({
     reading: "crypto",
     data: coinData(),
-    lots: { "coin:BTC": [{ date: "2024-03-11", quantity: 0.5, unitCost: 36_000, heldDays: 901, passed: true }] },
+    lots: { "coin:BTC": [{ date: "2024-03-11", quantity: 0.5, unitCost: 36_000, heldDays: 901 }] },
   }),
   /* A week, so the market is neither open nor closed and the status says only when
      the latest trade was; two positions, so the table has rows and a footer. */
@@ -439,6 +425,28 @@ const READING_BODY: Record<string, () => string> = {
   })),
 };
 
+test("TODAY WITH COINS says so: a coin's time is when it was read, and nothing says they are left out", () => {
+  const read = reading(render(createElement(TodayReading, {
+    currency: "EUR", range: "day", onRange: () => {}, error: null,
+    answer: {
+      range: "day", reporting: "EUR", fetchedAt: "2026-08-29T10:00:00Z", excluded: [], coins: 1,
+      holdings: [{
+        coin: true, key: "coin:BTC", name: "BTC", symbol: "BTC/EUR", currency: "EUR", quantity: 1, cost: 100,
+        points: [{ t: "2026-08-29T09:45:00Z", price: 120, value: 120 }, { t: "2026-08-29T10:00:00Z", price: 121, value: 121 }],
+        previous: { price: 110, value: 110 },
+      }],
+      total: {
+        points: [{ t: "2026-08-29T09:45:00Z", value: 120 }, { t: "2026-08-29T10:00:00Z", value: 121 }],
+        previous: 110,
+      },
+    },
+  })));
+  assert.match(read, /Coins trade around the clock/);
+  assert.match(read, /since the range began/);
+  assert.match(read, /or for a coin the time it was read/);
+  assert.doesNotMatch(read, /Coins are not included|stream|Markets closed/);
+});
+
 for (const v of PORTFOLIO_VIEWS) {
   test(`PRIVACY: every amount on /portfolio/${v.key} is behind <Money>`, (t) =>
     privacyContract(t, `/portfolio/${v.key}`, () =>
@@ -461,4 +469,70 @@ test("PRIVACY: the readings' own bodies carry the amounts the check is reading",
     const html = READING_BODY[key]!();
     assert.match(html, marker, `/portfolio/${key}: the fixture no longer reaches the reading's body`);
   }
+});
+
+/* ---------------------------------------------------------------------------
+   TODAY AND CRYPTO, where securities and coins share the reading.
+--------------------------------------------------------------------------- */
+
+type Pos = Parameters<typeof sumLive>[0][number];
+
+const position = (over: Partial<Pos> = {}): Pos => ({
+  key: "IE00BK5BQT80", name: "Vanguard FTSE All-World", symbol: "VWCE", currency: "EUR",
+  quantity: 10, cost: 100, points: [], previous: { price: 12, value: 120 }, ...over,
+});
+const coinAt = (t: string, over: Partial<Pos> = {}): Pos => position({
+  coin: true, key: "coin:BTC", name: "BTC", symbol: "BTC/EUR", quantity: 1, cost: 40,
+  points: [{ t, price: 50, value: 50 }], previous: { price: 45, value: 45 }, ...over,
+});
+
+const todayOf = (holdings: Pos[], range: "day" | "week" = "day") => render(createElement(TodayReading, {
+  currency: "EUR", range, onRange: () => {}, error: null,
+  answer: { range, reporting: "EUR", fetchedAt: new Date().toISOString(), excluded: [], coins: 1,
+    holdings, total: sumLive(holdings) },
+}));
+
+test("priced coins before any security has traded never print an invalid date", () => {
+  const now = new Date().toISOString();
+  const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
+  const open = reading(todayOf([position({ session: { start: hours(-1), end: hours(1) } }), coinAt(now)]));
+  assert.match(open, /Market open · checked every 30 seconds · no trades yet/);
+  const closed = reading(todayOf([position({ session: { start: hours(-48), end: hours(-40) } }), coinAt(now)]));
+  assert.match(closed, /Stock markets closed/);
+  const settled = reading(todayOf([position(), coinAt(now)], "week"));
+  assert.match(settled, /No trades yet/);
+  for (const read of [open, closed, settled]) assert.doesNotMatch(read, /Invalid Date|NaN/);
+});
+
+test("TODAY'S GAIN LEAVES OUT A POSITION WITH NO RECORDED COST, AND NAMES IT", () => {
+  const now = new Date().toISOString();
+  const known = position({ points: [{ t: now, price: 13, value: 130 }] });
+  for (const unknown of [coinAt(now, { cost: 0 }), coinAt(now, { costUnknown: true })]) {
+    const html = todayOf([known, unknown]);
+    const read = reading(html);
+    assert.equal(heroOf(html)!.value, "€180", "the total still holds it");
+    assert.match(read, /\+€30\s*\(30\.0%\)/);
+    assert.match(read, /€100 paid/);
+    assert.match(read, /gain leaves out BTC, with no cost recorded/);
+  }
+});
+
+test("CRYPTO'S GAIN DOES THE SAME, and a coin valued by hand is not 'at last sync'", () => {
+  const html = draw({
+    reading: "crypto",
+    data: data({
+      accounts: [{ id: "c1", name: "Kraken", kind: "custody", balance: 0, baseBalance: 0 }],
+      holdings: [
+        coinHolding(),
+        holding({ name: "Ether", isin: undefined, symbol: "ETH", securityId: "coin:ETH", accountId: "c1",
+          assetClass: "crypto", shares: 2, value: 0, costBasis: 0, marketValue: 4_000, marketValueSource: "manual" }),
+      ],
+    }),
+  });
+  const read = reading(html);
+  assert.equal(heroOf(html)!.value, "€30,500");
+  assert.match(read, /\+€8,500/);
+  assert.match(read, /gain leaves out ETH, with no cost recorded/);
+  assert.match(read, /partly at the last price sync, partly valued by hand/);
+  assert.match(read, /valued by hand/);
 });

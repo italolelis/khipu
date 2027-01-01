@@ -92,6 +92,23 @@ test("A WINDOW WITH NOTHING CLOSED IN IT SAYS WHY", () => {
   assert.match(withheld({ preset: "12m" }, []), /no month has closed yet/);
 });
 
+test("A RANGE THAT STARTS BEFORE WHAT IS READ SAYS SO, and never that nothing is recorded there", () => {
+  const from = (c: PeriodChoice) => resolveChoice(c, closed, TODAY, score, "2025-01");
+  const before = from({ from: "2024-02", to: "2024-04" });
+  assert.ok("withheld" in before);
+  assert.match(before.withheld, /Feb–Apr 2024 is out of reach/);
+  assert.doesNotMatch(before.withheld, /nothing is recorded/);
+  assert.deepEqual(before.beyond, ["2024-02", "2024-03", "2024-04"]);
+  const across = from({ from: "2024-11", to: "2025-02" });
+  assert.ok("ids" in across);
+  assert.deepEqual(across.ids, ["2025-02", "2025-01"]);
+  assert.deepEqual(across.beyond, ["2024-11", "2024-12"], "the months left out are named, not dropped");
+  /* Every other window is untouched, a preset included. */
+  for (const c of [{ preset: "last-year" }, { from: "2025-01", to: "2025-06" }] as PeriodChoice[]) {
+    assert.deepEqual(from(c), resolveChoice(c, closed, TODAY, score));
+  }
+});
+
 test("A CUSTOM RANGE IS ITS CLOSED MONTHS", () => {
   assert.equal(resolved({ from: "2026-02", to: "2026-04" }).span, "Feb–Apr 2026");
   const reach = resolved({ from: "2026-08", to: "2026-09" });

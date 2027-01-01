@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { leadsWithTitle } from "@/lib/page-contract";
 import {
-  ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TRANSACTIONS_NAV,
+  ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TRANSACTIONS_NAV,
   MOVED_ROUTES, SOURCES_NAV, legacyTabTarget, recordPath, splitTabs, subHref, tabActive, tabsFor,
   type SubNav,
 } from "@/lib/navigation";
@@ -77,10 +77,12 @@ test("SETTINGS' THREE PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (kh
   ]);
   assert.equal(SETTINGS_NAV.items[0]!.key, "providers");
   assert.deepEqual(ACCOUNT_NAV.items.map((i) => subHref(ACCOUNT_NAV, i.key)), [
-    "/account", "/account/security", "/account/tokens",
+    "/account", "/account/security", "/account/tokens", "/account/wrapped",
   ]);
   assert.equal(tabsFor("/settings/preferences"), SETTINGS_NAV);
   assert.equal(tabsFor("/account/tokens"), ACCOUNT_NAV);
+  /* WRAPPED IS ACCOUNT'S FOURTH TAB (#172): it outlived Insights there. */
+  assert.equal(tabsFor("/account/wrapped"), ACCOUNT_NAV);
 });
 
 test("A SETTINGS #HASH LINK LANDS ON ITS ROUTE, and each hash has one", () => {
@@ -120,29 +122,15 @@ test("EVERY SETTINGS AND ACCOUNT TAB LEADS WITH A TITLE, so each is on the exemp
   }
 });
 
-test("GOALS IS TABBED: Goals at the bare route, Retirement under it, and no reading called Targets", () => {
-  assert.equal(subHref(GOALS_NAV, "goals"), "/goals");
-  assert.equal(subHref(GOALS_NAV, "retirement"), "/goals/retirement");
-  assert.equal(tabsFor("/goals/retirement"), GOALS_NAV);
-  // The glossary lists Target as a word to avoid for Budget.
-  assert.deepEqual(GOALS_NAV.items.map((i) => i.label), ["Goals", "Retirement"]);
-});
+/* Portfolio's seven readings are tabs (khipu-private#410, ADR-0048), asserted on the data like Equity's. */
 
-test("an old Goals ?view= link lands on its route", () => {
-  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams("view=retirement")), "/goals/retirement");
-  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams("view=goals")), "/goals");
-  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams(""), "#retirement"), "/goals/retirement");
-});
-
-/* Portfolio's eight readings are tabs (khipu-private#410), asserted on the data like Equity's. */
-
-test("PORTFOLIO SHOWS FOUR TABS AND SENDS FOUR BEHIND MORE, and that is a property of the table", () => {
+test("PORTFOLIO SHOWS THREE TABS AND SENDS FOUR BEHIND MORE, and that is a property of the table", () => {
   const { primary, overflow } = splitTabs(PORTFOLIO_NAV);
-  assert.deepEqual(primary.map((i) => i.key), ["allocation", "positions", "returns", "income"]);
-  assert.deepEqual(overflow.map((i) => i.key), ["today", "months", "crypto", "realised"]);
-  // Nothing is lost between the two halves: the page-contract loop still walks eight.
+  assert.deepEqual(primary.map((i) => i.key), ["holdings", "returns", "income"]);
+  assert.deepEqual(overflow.map((i) => i.key), ["months", "realised", "today", "crypto"]);
+  // Nothing is lost between the two halves: the page-contract loop still walks seven.
   assert.equal(primary.length + overflow.length, PORTFOLIO_NAV.items.length);
-  assert.equal(PORTFOLIO_NAV.items.length, 8);
+  assert.equal(PORTFOLIO_NAV.items.length, 7);
 });
 
 test("OVERFLOW IS GENERIC: only Portfolio uses it, and no section hides its first reading", () => {
@@ -154,9 +142,9 @@ test("OVERFLOW IS GENERIC: only Portfolio uses it, and no section hides its firs
     }
   }
   // splitTabs honours `hide` on both halves, since a hidden tab is drawn nowhere.
-  const split = splitTabs(PORTFOLIO_NAV, ["positions", "crypto"]);
-  assert.deepEqual(split.primary.map((i) => i.key), ["allocation", "returns", "income"]);
-  assert.deepEqual(split.overflow.map((i) => i.key), ["today", "months", "realised"]);
+  const split = splitTabs(PORTFOLIO_NAV, ["income", "crypto"]);
+  assert.deepEqual(split.primary.map((i) => i.key), ["holdings", "returns"]);
+  assert.deepEqual(split.overflow.map((i) => i.key), ["months", "realised", "today"]);
 });
 
 test("every overflow reading keeps its own route and its legacy ?view= link", () => {
@@ -169,8 +157,8 @@ test("every overflow reading keeps its own route and its legacy ?view= link", ()
   }
 });
 
-test("PORTFOLIO IS CARRIED IN THE PATH: the bare route is Allocation, the rest are /portfolio/<key>", () => {
-  assert.equal(subHref(PORTFOLIO_NAV, "allocation"), "/portfolio");
+test("PORTFOLIO IS CARRIED IN THE PATH: the bare route is Holdings, the rest are /portfolio/<key>", () => {
+  assert.equal(subHref(PORTFOLIO_NAV, "holdings"), "/portfolio");
   for (const v of PORTFOLIO_NAV.items.slice(1)) {
     assert.equal(subHref(PORTFOLIO_NAV, v.key), `/portfolio/${v.key}`);
     assert.equal(tabActive(PORTFOLIO_NAV, `/portfolio/${v.key}`), v.key);
@@ -180,10 +168,21 @@ test("PORTFOLIO IS CARRIED IN THE PATH: the bare route is Allocation, the rest a
 
 test("a legacy Portfolio ?view= link lands on its route and keeps its other parameters", () => {
   assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=crypto")), "/portfolio/crypto");
-  assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=allocation")), "/portfolio");
   assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=realised&year=2024")),
     "/portfolio/realised?year=2024");
-  assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=holdings")), null);
+  assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=holdings")), "/portfolio");
+});
+
+test("ALLOCATION AND POSITIONS ARE ONE TAB, and every address either had still answers (ADR-0048)", () => {
+  /* Neither is a reading any more, so their `?view=` names nothing and the request stays
+     where it is: `/portfolio`, which is the page that answers both. Positions had a route
+     of its own, and that is a moved route. */
+  for (const key of ["allocation", "positions"]) {
+    assert.ok(!PORTFOLIO_NAV.items.some((i) => i.key === key), `${key} is still a tab`);
+    assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams(`view=${key}`)), null, key);
+  }
+  assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/portfolio/positions"),
+    { from: "/portfolio/positions", to: "/portfolio" });
 });
 
 /* ---------------------------------------------------------------------------
@@ -233,8 +232,8 @@ test("A LEGACY property ?view= LANDS ON THE READING BENEATH THE RECORD", () => {
    bare route, Trend and Committed beside it. Asserted on the data, like Equity's.
 --------------------------------------------------------------------------- */
 
-test("CASHFLOW IS MONTH, TREND AND COMMITTED, and Month is the bare route", () => {
-  assert.deepEqual(CASHFLOW_NAV.items.map((i) => i.label), ["Month", "Trend", "Committed"]);
+test("CASHFLOW IS MONTH, TREND AND UPCOMING, and Month is the bare route", () => {
+  assert.deepEqual(CASHFLOW_NAV.items.map((i) => i.label), ["Month", "Trend", "Upcoming"]);
   assert.deepEqual(CASHFLOW_NAV.items.map((i) => subHref(CASHFLOW_NAV, i.key)), [
     "/cashflow", "/cashflow/trend", "/cashflow/committed",
   ]);

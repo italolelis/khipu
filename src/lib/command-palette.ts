@@ -1,5 +1,5 @@
 import {
-  AVATAR_MENU, NAV_ITEMS, SUB_NAVS, subHref, type NavItem, type SubNav,
+  NAMED_ROUTES, SUB_NAVS, subHref, type NavItem, type SubNav,
 } from "@/lib/navigation";
 
 /* ---------------------------------------------------------------------------
@@ -34,7 +34,7 @@ export type PaletteDirectory = {
   sources: { key: string; label: string }[];
 };
 
-export type PaletteGroup = "Go to" | "Accounts" | "Sources" | "Search";
+export type PaletteGroup = "Go to" | "Accounts" | "Institutions" | "Search";
 
 export type PaletteEntry = {
   /** Unique within one list; the component keys rows and `aria-activedescendant` on it. */
@@ -46,7 +46,7 @@ export type PaletteEntry = {
   href: string;
 };
 
-const GROUP_ORDER: PaletteGroup[] = ["Go to", "Accounts", "Sources", "Search"];
+const GROUP_ORDER: PaletteGroup[] = ["Go to", "Accounts", "Institutions", "Search"];
 
 /** No more than this many rows per group, so a long account list cannot push the places off screen. */
 export const PER_GROUP = 8;
@@ -55,7 +55,7 @@ function sectionEntries(item: NavItem, nav: SubNav | undefined): PaletteEntry[] 
   const own: PaletteEntry = { id: `place:${item.href}`, group: "Go to", label: item.label, href: item.href };
   if (!nav || nav.dynamic) return [own];
   /* THE FIRST TAB IS THE SECTION ITSELF (`subHref` gives it the bare route), so it is
-     not listed twice: "Portfolio" is the Allocation tab already. */
+     not listed twice: "Portfolio" is the Holdings tab already. */
   return [own, ...nav.items.slice(1).map((tab): PaletteEntry => {
     const href = subHref(nav, tab.key);
     return { id: `place:${href}`, group: "Go to", label: tab.label, context: item.label, href };
@@ -64,7 +64,7 @@ function sectionEntries(item: NavItem, nav: SubNav | undefined): PaletteEntry[] 
 
 /** Every place the reader can go, in the rail's order and then the avatar's. */
 export function placeEntries(): PaletteEntry[] {
-  return [...NAV_ITEMS, ...AVATAR_MENU]
+  return NAMED_ROUTES
     .filter((item) => item.status === "ready")
     .flatMap((item) => sectionEntries(item, SUB_NAVS.find((n) => n.path === item.href)));
 }
@@ -76,7 +76,7 @@ export function directoryEntries(directory: PaletteDirectory): PaletteEntry[] {
       href: `/transactions?${new URLSearchParams({ account: a.id })}`,
     })),
     ...directory.sources.map((s): PaletteEntry => ({
-      id: `source:${s.key}`, group: "Sources", label: s.label, href: "/sources",
+      id: `source:${s.key}`, group: "Institutions", label: s.label, href: "/sources",
     })),
   ];
 }

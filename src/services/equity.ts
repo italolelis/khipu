@@ -1,7 +1,6 @@
 /* ---------------------------------------------------------------------------
    EMPLOYER EQUITY, AS A SERVICE (khipu-private#256). Employers, Grants, Tranches, share
-   prices, liquidations and the financing-news watch, plus the one slow thing
-   that sits beside them: checking financing news. `app/equity/actions.ts`, both equity pages
+   prices and liquidations. `app/equity/actions.ts`, both equity pages
    and the API all reach this file; `import-graph.test.ts` fails if they reach
    past it.
 
@@ -13,23 +12,19 @@
    "No such grant." is `OperationNotFound` instead, so touching somebody else's
    row reads like touching one that does not exist (404, never 403).
 
-   THE JOB, AND WHY IT IS ONE. `requestNewsCheck` names a company to a model AND
-   its search backend: tens of seconds, and a client that timed out and retried
-   would bill the owner twice. It refuses BEFORE a job is claimed when it cannot
-   run (no key, the company is not watched), so a refusal costs no job row and no
-   call.
+   NO FINANCING NEWS. A model was once asked, through a web search, what rounds a
+   company had announced; that left with every other in-app model call (#170,
+   removed in #179). A price on file is still called stale by its age alone.
 
    NO PLAN DOCUMENTS. A plan document's text used to be read here and sent to a
    model to prefill a Grant's terms. It was removed: a Grant is three numbers and
    a date, and typing them was never the hard part.
 
-   PERMISSIONS. Everything here is `khipu.equity.read|write`. The news check
-   ALSO needs `khipu.ai.write` (it spends the owner's money and sends a name to a
-   third party), and following any job needs `khipu.jobs.read`.
+   PERMISSIONS. Everything here is `khipu.equity.read|write`.
 --------------------------------------------------------------------------- */
 import { vestingOf, type AssumptionInput, type Vesting } from "@/lib/equity";
 import {
-  addLiquidation as addLiquidationRecord, addTranche as addTrancheRecord, clearNews,
+  addLiquidation as addLiquidationRecord, addTranche as addTrancheRecord,
   createEmployer as createEmployerRecord, createGrant as createGrantRecord,
   deleteEmployer as deleteEmployerRecord, deleteGrant as deleteGrantRecord,
   deleteLiquidation as deleteLiquidationRecord, deleteTranche as deleteTrancheRecord,
@@ -38,25 +33,15 @@ import {
   type EmployerInput, type EmployerRow, type GrantInput, type LiquidationInput,
 } from "@/lib/equity-records";
 import { equityPresentation, type EquityPresentation, type ScenarioRow } from "@/lib/equity-present";
-import { AI_PROVIDER, NEWS_DISCLOSURE } from "@/lib/equity-news";
-import { checkFinancingNews } from "@/lib/ai/financing-news";
 import { amountOf } from "@/lib/money/parse";
 import { getProfile } from "@/lib/profile";
-import { getCredentials, hasCredentials } from "@/lib/sources/credentials";
 import { today } from "@/lib/subscriptions/cadence";
 import type { Scope } from "@/lib/scope";
-import { assertAiEnabled } from "./ai-switch";
-import { guarded } from "./ai";
-import { defineJobOperation } from "./jobs";
 import {
-  defineOperation, OperationNotFound, OperationRefused, type Ctx, type Permission,
+  defineOperation, OperationNotFound, OperationRefused, type Ctx,
 } from "./operation";
 
 export type { EmployerInput, GrantInput, LiquidationInput };
-
-export const EQUITY_JOB_KINDS = {
-  news: "equity-news",
-} as const;
 
 /**
  * A form's raw text as a number, or NaN when it cannot be read.
@@ -109,17 +94,6 @@ async function grantViewOf(ctx: Ctx, id: number): Promise<GrantView & { baseCurr
   return { ...viewOf(row, asOf), baseCurrency: p.baseCurrency, asOf };
 }
 
-/** The key, or a sentence a reader can act on. */
-async function apiKeyOf(scope: Scope): Promise<string> {
-  await assertAiEnabled(scope); // the master switch, before the key is even read (ai-switch.ts)
-  let creds;
-  try { creds = await getCredentials(scope, "openrouter"); } catch (e) {
-    throw new OperationRefused(e instanceof Error ? e.message : "OpenRouter's key cannot be read.");
-  }
-  if (!creds?.apiKey) throw new OperationRefused(`No ${AI_PROVIDER} key is configured. Add one in Settings.`);
-  return creds.apiKey;
-}
-
 /* --------------------------------- the reads ------------------------------- */
 
 export type EquityPageData = EquityPresentation & {
@@ -151,7 +125,6 @@ export type GrantPageData = {
   asOf: string;
   employers: EmployerRow[];
   candidates: EquityPresentation["candidates"];
-  aiConnected: boolean;
   priceAgeDays: number;
 };
 
@@ -170,7 +143,6 @@ export const getGrantPage = defineOperation({
     return {
       row, employer, baseCurrency: p.baseCurrency, asOf, employers: p.employers,
       candidates: p.candidates,
-      aiConnected: await hasCredentials(ctx.scope, "openrouter"),
       /* A DEFAULT, NOT A LAW: how long a private company's price may age before
          the screen says so is the reader's judgement. */
       priceAgeDays: preferences.equityPriceAgeDays,
@@ -320,26 +292,6 @@ export const setEmployerPrice = defineOperation({
   },
 });
 
-/** The employer's own consent switch for financing news. Off forgets what a check found. */
-export const setNewsWatch = defineOperation({
-  name: "setNewsWatch",
-  permission: "khipu.equity.write",
-  kind: "write",
-  target: (i: { id: number; on: boolean }) => `employer:${i.id}`,
-  run: async (ctx: Ctx, input: { id: number; on: boolean }) => {
-    await refusing(async () => {
-      await updateEmployerRecord(ctx.scope, input.id, { watchNews: input.on });
-      if (!input.on) await clearNews(ctx.scope, input.id);
-    });
-    return {
-      employer: await employerOf(ctx.scope, input.id),
-      message: input.on
-        ? "Financing checks are on for this company. Nothing has been sent yet."
-        : "Off, and anything a check had found has been forgotten.",
-    };
-  },
-});
-
 /* -------------------------------- grant writes ----------------------------- */
 
 export const createGrant = defineOperation({
@@ -456,44 +408,3 @@ export const removeLiquidation = defineOperation({
     return { message: "Payout removed, and the deposit goes back to ordinary spending." };
   },
 });
-
-/* ---------------------------------- the jobs ------------------------------- */
-
-const AI_WRITE: readonly Permission[] = ["khipu.ai.write"];
-
-export type NewsCheckResult = { model: string; checkedAt: string; findings: number };
-/**
- * Ask a model what happened to a company. The only call that causes a second
- * hop, so it is gated on the EMPLOYER'S own switch, checked on this side of the
- * wire. One check per employer at a time.
- */
-export const requestNewsCheck = guarded(
-  defineJobOperation<{ id: number }>({
-    name: "requestNewsCheck",
-    permission: "khipu.equity.write",
-    jobKind: EQUITY_JOB_KINDS.news,
-    jobTarget: (i) => `employer:${i.id}`,
-    phase: "Checking financing news…",
-    work: async (scope, _beat, input) => {
-      const employer = await employerOf(scope, input.id);
-      /* TODAY ONCE, HERE, and passed down: it stamps the check and bounds the
-         dates a model may claim, so an announcement "from next week" cannot make
-         a current price look stale. */
-      const r = await checkFinancingNews(scope, await apiKeyOf(scope), { id: employer.id, name: employer.name }, today());
-      return {
-        message: `${r.findings.length} announcement${r.findings.length === 1 ? "" : "s"} found.`,
-        result: { model: r.model, checkedAt: r.checkedAt, findings: r.findings.length } satisfies NewsCheckResult,
-      };
-    },
-  }),
-  AI_WRITE,
-  async (ctx, input) => {
-    const employer = await employerOf(ctx.scope, input.id).catch(() => {
-      throw new OperationNotFound("That employer is not on file.");
-    });
-    if (!employer.news.watching) {
-      throw new OperationRefused(`Financing checks are off for ${employer.name}. ${NEWS_DISCLOSURE}`);
-    }
-    await apiKeyOf(ctx.scope);
-  },
-);

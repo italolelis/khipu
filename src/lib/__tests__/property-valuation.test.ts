@@ -292,7 +292,8 @@ test("a RESEARCHED estimate goes through the same door and is refused by both ga
   const { scope, propertyId } = await seed();
   const before = (await only(scope)).value;
 
-  /* Exactly the shape `saveResearchedValuation` builds, including a source taken
+  /* The shape `saveResearchedValuation` built before #179 removed it, and rows of
+     that kind are still stored, including a source taken
      from the URL's host and the method it forces rather than accepts. */
   const id = await recordValuation(scope, {
     propertyId, value: 880_000, low: 840_000, high: 920_000, asOf: "2026-07-20",

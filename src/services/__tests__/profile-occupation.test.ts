@@ -6,8 +6,7 @@ import { OperationRefused, sessionContext } from "@/services/operation";
 import { getProfile, updateProfile } from "@/services/profile";
 
 /* ---------------------------------------------------------------------------
-   OCCUPATION IS AN ABOUT-YOU FACT (ADR-0037, #57): free text beside residence, which
-   the Work expense proposal later reads. It is written through the same Operation as
+   OCCUPATION IS AN ABOUT-YOU FACT (ADR-0037, #57): free text beside residence. It is written through the same Operation as
    the rest of the profile, so these hold the three things a reader does with it (set,
    change, clear) and the two things that must not happen: another member's patch
    wiping it, and a blank box being stored as a real occupation.

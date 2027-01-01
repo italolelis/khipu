@@ -10,40 +10,35 @@ import { propertySignals } from "@/lib/property/signal";
 import { getProfile } from "@/lib/profile";
 import { getFinanceData } from "@/db/queries";
 import { baselineFor } from "@/lib/baseline-read";
+import { dayToDayFor } from "@/lib/daily-spent-read";
 import { scoreFor, scoreHistory } from "@/lib/health-score-read";
 import type { HealthScore } from "@/lib/health-score";
 import type { YearTotals } from "@/lib/baseline";
 import type { OwnTransfers } from "@/lib/own-transfers";
 import type { HealthScorePoint } from "@/domain/health-scores";
 import { defaultBenchmark } from "@/lib/prices/benchmark";
-import { listSubscriptions } from "@/lib/subscriptions";
-import { committedOfScope } from "@/lib/planning";
-import { isPrimaryKind } from "@/lib/subscriptions/kinds";
-import { cliffPins, type Pin } from "@/lib/subscriptions/pins";
+import { commitmentForecast } from "@/lib/subscriptions/forecast";
+import type { Pin } from "@/lib/subscriptions/pins";
 import { money as fmtMoney, monthLabel } from "@/lib/format";
 import {
   emergencyRunway, idleCash, monthlyBars, netWorth, portfolioHoldings, type MonthBar,
+  nothingRecorded,
 } from "@/lib/selectors";
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
-import { getJurisdiction } from "@/lib/tax/registry";
-import { goalsPlanFor, retirementReadingFor } from "@/lib/goals/read";
-import { retirementSignals } from "@/lib/goals/retirement-signal";
 import { today as todayIso } from "@/lib/subscriptions/cadence";
-import { goalSignals } from "@/lib/goals/signal";
 import { categorySpikes } from "@/lib/category-spike";
 import { review as reviewCommitments } from "@/lib/subscriptions";
 import type { Insight, InsightKind } from "@/lib/subscriptions/insights";
 import { equitySignals } from "@/lib/equity-signal";
 import { listEmployers, listGrants } from "@/lib/equity-records";
-import { taxYearEndSignals } from "@/lib/tax/year-end-read";
 
 /* ---------------------------------------------------------------------------
    Signals: everything worth telling the user, computed and ranked.
 
    THE RANKING PROBLEM IS THE WHOLE PROBLEM.
 
-   Producing observations across cash, portfolio and tax is easy. Ordering them
+   Producing observations across cash, portfolio and income is easy. Ordering them
    is not: "move EUR 90,000 of idle cash" and "a position drifted three points"
    are not comparable until both carry a number. Advice that cannot be ordered
    is advice the user has to triage themselves, which is precisely what makes
@@ -66,14 +61,15 @@ import { taxYearEndSignals } from "@/lib/tax/year-end-read";
    compute their value.
 --------------------------------------------------------------------------- */
 
-/* `property`, `retirement` and `equity` WERE ADDED AHEAD OF THEIR PRODUCERS, so
-   that each engine that followed added one pure module and touched none of the
-   rendering, the wire form or the icon maps. `buildSignals` now emits all three
-   (`lib/property/signal.ts`, `lib/goals/retirement-signal.ts`,
-   `lib/equity-signal.ts`); a further area is added the same way. */
+/* `property` and `equity` WERE ADDED AHEAD OF THEIR PRODUCERS, so that each
+   engine that followed added one pure module and touched none of the rendering,
+   the wire form or the icon maps. `buildSignals` now emits both
+   (`lib/property/signal.ts`, `lib/equity-signal.ts`); a further area is added
+   the same way. `retirement` went with Goals and the Retirement reading (#173), and
+   `tax` with the Tax pack and its year-end findings (#177). */
 export type Domain =
-  | "cash" | "portfolio" | "tax" | "income" | "commitments" | "data"
-  | "property" | "retirement" | "equity";
+  | "cash" | "portfolio" | "income" | "commitments" | "data"
+  | "property" | "equity";
 
 export type Signal = {
   id: string;
@@ -354,51 +350,6 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
     });
   }
 
-  /* ---------------------------------- tax --------------------------------- */
-
-  const dividends = await analyseDividends(scope, pf.total);
-  const jurisdiction = getJurisdiction(profile.residence);
-  const allowance = jurisdiction.allowances[0];
-
-  if (allowance?.amount && dividends.projected12 > 0 && profile.residence) {
-    const unused = allowance.amount - dividends.projected12;
-    if (unused > allowance.amount * 0.25) {
-      out.push({
-        id: "allowance-unused",
-        domain: "tax",
-        title: `${allowance.localName ?? allowance.label} largely unused`,
-        detail:
-          `Projected investment income is ${money(dividends.projected12)} against an allowance of ` +
-          `${allowance.currency ?? currency} ${allowance.amount.toLocaleString("en-US")}. ` +
-          `${money(unused)} of tax-free room goes unused this year.`,
-        action:
-          "Tax-free room does not carry forward. Distributing funds or interest-bearing " +
-          "cash held inside the allowance costs nothing to use.",
-        href: "/settings",
-        severity: "low",
-        basedOn: [`projected dividends ${money(dividends.projected12)}`,
-                  `allowance ${allowance.amount}`],
-      });
-    } else if (unused < 0) {
-      // Above the allowance the excess is taxed, so the saving from a filed
-      // exemption order is real money and can be ranked.
-      const taxed = -unused;
-      const rate = 26.375;   // flat investment-income rate where one applies
-      out.push({
-        id: "allowance-exceeded",
-        domain: "tax",
-        title: `Investment income above the ${allowance.localName ?? allowance.label}`,
-        detail:
-          `Projected ${money(dividends.projected12)} against an allowance of ` +
-          `${allowance.amount.toLocaleString("en-US")}. About ${money(taxed)} is taxable.`,
-        action: allowance.note,
-        href: "/settings",
-        annualValue: taxed * (rate / 100),
-        basedOn: [`projected ${money(dividends.projected12)}`, `allowance ${allowance.amount}`],
-      });
-    }
-  }
-
   /* -------------------------------- income -------------------------------- */
 
   if (m && !m.savingsWithheld && m.surplus > 0 && m.savingsRate < prefs.targetSavingsRate) {
@@ -484,7 +435,7 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
     out.push({
       id: "stale-prices",
       domain: "data",
-      title: "Prices are going stale",
+      title: "Prices are out of date",
       detail: `${staleCount} instrument${staleCount === 1 ? " has" : "s have"} no close in the last week.`,
       action: "Refresh market data in Settings.",
       href: "/settings",
@@ -577,17 +528,6 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
      urgent ones at the top of `worthAttention` using the machinery that exists. */
   for (const i of await reviewCommitments(scope)) out.push(commitmentSignal(i));
 
-  /* -------------------------------- goals --------------------------------- */
-
-  /* A GOAL FALLING BEHIND, from the plan the Goals page reads — the same memoised
-     promise, so the overview pays for no second plan. Severity, no annual value:
-     `lib/goals/signal.ts`. */
-  {
-    const { plan, currency: goalCurrency } = await goalsPlanFor(
-      scope, { living, runway, metrics: m });
-    out.push(...goalSignals(plan, goalCurrency));
-  }
-
   /* ------------------------------- property ------------------------------- */
 
   /* MONEY ALREADY LATE, A FIXED RATE ENDING, A LARGE INSTALMENT AHEAD, read off
@@ -596,31 +536,16 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
      same way, because a car loan's rate ends as surely as a mortgage's. Severity, no annual value: `lib/property/signal.ts`. */
   out.push(...propertySignals(await listProperties(scope), todayIso(), await listOtherLoans(scope)));
 
-  /* ------------------------------ retirement ------------------------------ */
-
-  /* A RETIREMENT SHORTFALL, from the reading the Retirement panel and the Goal
-     ladder share (`retirementReadingFor`, once per request). Severity, no annual
-     value: `lib/goals/retirement-signal.ts`. */
-  out.push(...retirementSignals(await retirementReadingFor(scope, d, prefs, todayIso()), currency));
-
   /* -------------------------------- equity -------------------------------- */
 
   /* A CLIFF COMING UP AND A STALE SHARE PRICE, from the Grants and the employer's
-     price on file. Severity, no annual value, and no currency in the words: equity
+     price on file, aged against the reader's `equityPriceAgeDays` as the Grant
+     page ages it. Severity, no annual value, and no currency in the words: equity
      stays outside net worth and outside "on the table" — `lib/equity-signal.ts`. */
   {
     const [employers, grants] = await Promise.all([listEmployers(scope), listGrants(scope)]);
-    out.push(...equitySignals(grants, employers, todayIso()));
+    out.push(...equitySignals(grants, employers, todayIso(), prefs.equityPriceAgeDays));
   }
-
-  /* ------------------------------ tax year-end ----------------------------- */
-
-  /* DATED THINGS TO DO BEFORE A DATE, from the residence's Tax pack: a loss
-     certificate request, next year's allowance split, a coin lot's one-year mark.
-     Each is gone the day after its date and none carries an annual value, so they
-     reach `worthAttention` and never the headline total. A residence with no forms
-     yields none: `lib/tax/year-end.ts`. */
-  out.push(...await taxYearEndSignals(scope, todayIso()));
 
   /* -------------------------------- ranking ------------------------------- */
 
@@ -657,6 +582,10 @@ export type Overview = {
    */
   greetName?: string;
   netWorth: ReturnType<typeof netWorth>;
+  /** Nothing is recorded that a net worth could be stated from. */
+  netWorthEmpty: boolean;
+  /** Why `portfolioChange` is absent. */
+  portfolioChangeWithheld?: string;
   /**
    * Change in PORTFOLIO value over the last year — not net worth.
    *
@@ -699,6 +628,8 @@ export type Overview = {
   assets: Array<{ label: string; value: number }>;
   /** Committed spending, the next twelve months, and its notice cliffs. */
   committed: Array<{ month: string; total: number; charges: Array<{ name: string; date: string; amount: number }> }>;
+  /** `committed` added up, the figure the section's heading states, so no screen adds it again. */
+  committedTotal: number;
   /** Commitments in that scope with no exchange rate, so in no month. The figure is short by them. */
   committedLeftOut: number;
   pins: Pin[];
@@ -706,9 +637,16 @@ export type Overview = {
   soFar?: {
     label: string; day: number; days: number;
     spentVariable: number; typicalVariable: number;
+    /**
+     * `spentVariable` to each day of the month so far, the 1st first, so the pace is
+     * drawn as it happened. Absent for a month with no dated spending.
+     */
+    byDay?: number[];
     /** A source that has stopped syncing, so this month is short of its spending. */
     incompleteBecause?: string;
   };
+  /** Why there is no `soFar`, in words. */
+  soFarWithheld?: string;
   periodLabel?: string;
   portfolioValue: number;
   portfolioReturn?: number;
@@ -736,10 +674,9 @@ export function computeOverview(scope: Scope): Promise<Overview> {
 async function overviewCharts(
   scope: Scope, nw: ReturnType<typeof netWorth>, pf: ReturnType<typeof analysePortfolio>,
 ) {
-  const subs = await listSubscriptions(scope);
-  const today = new Date().toISOString().slice(0, 10);
-  /* THE SAME LIST THE COMMITTED LADDER ADDS UP, narrowed to the scope the Overview names (#118). */
-  const ahead = await committedOfScope(scope, "subscriptions");
+  /* THE SAME READING THE SUBSCRIPTIONS PAGE AND THE API DRAW (#200), over the scope the Committed
+     ladder's first rung adds up (#118). */
+  const ahead = await commitmentForecast(scope);
   return {
     assets: [
       { label: "Cash", value: nw.liquid }, { label: "Property", value: nw.property },
@@ -747,8 +684,9 @@ async function overviewCharts(
       ...pf.byAssetClass.map((a) => ({ label: a.label, value: a.value })),
     ].filter((x) => x.value > 0),
     committed: ahead.months,
-    committedLeftOut: ahead.leftOut,
-    pins: cliffPins(subs.filter((x) => isPrimaryKind(x.kind)), today),
+    committedTotal: ahead.total,
+    committedLeftOut: ahead.leftOut.length,
+    pins: ahead.pins,
   };
 }
 
@@ -785,6 +723,7 @@ async function buildOverview(scope: Scope): Promise<Overview> {
     days: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate(),
     spentVariable: open.lines.filter((l) => l.bucket === "variable").reduce((n, l) => n + l.amount, 0),
     typicalVariable: m.variable,
+    byDay: await dayToDayFor(scope, { period: open, base: d.meta.currency, today: now.toISOString().slice(0, 10) }),
     incompleteBecause: gaps[0]?.name,
   } : undefined;
   const bars = monthlyBars(d.periods, baseline.closedThrough);
@@ -832,7 +771,11 @@ async function buildOverview(scope: Scope): Promise<Overview> {
     currency: profile.currency,
     greetName: owner && !owner.includes("@") ? owner.split(/\s+/)[0] : undefined,
     netWorth: nw,
+    netWorthEmpty: nothingRecorded(d),
     portfolioChange,
+    ...(portfolioChange ? {} : {
+      portfolioChangeWithheld: "there is not yet a priced portfolio history reaching back far enough to compare with a year ago",
+    }),
     netWorthTrendAvailable: snapshotDates >= 3,
     monthlySurplus: m?.surplus,
     /* No rate on no income: a month with nothing earned has no share of it
@@ -862,6 +805,11 @@ async function buildOverview(scope: Scope): Promise<Overview> {
        without a `Scope` and so nothing tested it. */
     months: bars,
     soFar,
+    ...(soFar ? {} : {
+      soFarWithheld: m
+        ? "nothing is recorded for this month yet"
+        : "no month has closed yet, so there is no typical month to compare this one with",
+    }),
     ...(await overviewCharts(scope, nw, pf)),
     health: await scoreFor(scope),
     healthHistory: await scoreHistory(scope),

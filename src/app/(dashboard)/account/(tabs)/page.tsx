@@ -3,8 +3,10 @@ import { AccountProfile, type AccountSignIn } from "@/components/account/Account
 import {
   currentAuth0Sub, currentProviderProfile, currentScope, currentSignInProof, signInProvider,
 } from "@/lib/auth/current";
+import { resolveAuthConfig } from "@/lib/auth/config";
 import { returnNotice } from "@/lib/auth/recent-sign-in";
 import { accountOverview } from "@/services/account";
+import { listAppSessions } from "@/services/app-sessions";
 import { sessionContext } from "@/services/operation";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +47,7 @@ export default async function AccountProfilePage({
     : provider;
   const sub = await currentAuth0Sub();
   const account = await accountOverview(sessionContext(scope), { sub });
+  const devices = await listAppSessions(sessionContext(scope), { mode: resolveAuthConfig().mode });
   /* THE RETURN FROM SIGNING IN AGAIN (khipu-private#327) is said only when the session really is
      recent: the query says where the browser came from, and the session says whether
      "the next 15 minutes" is true. A crafted link, or the same page reloaded an hour
@@ -54,8 +57,8 @@ export default async function AccountProfilePage({
   const signedInAgain = returnNotice(reauth, reauth === "done" ? await currentSignInProof() : null) !== null;
 
   return (
-    <Page title={<PageTitle>Account</PageTitle>}>
-      <AccountProfile signIn={signIn} account={account} signedInAgain={signedInAgain} />
+    <Page title={<PageTitle>Profile</PageTitle>}>
+      <AccountProfile signIn={signIn} account={account} signedInAgain={signedInAgain} devices={devices} />
     </Page>
   );
 }

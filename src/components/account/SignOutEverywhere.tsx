@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { Loader2, LogOut } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/ui/section";
 import { signOutEverywhere } from "@/app/account/actions";
@@ -27,7 +27,7 @@ export function SignOutEverywhere() {
   });
 
   return (
-    <Section icon={LogOut} title="Sign out everywhere"
+    <Section title="Sign out everywhere"
       description="Ends every session on every device, this one too, and revokes every access token. Sign in again to carry on.">
       <div className="flex flex-col gap-2">
         <Button size="sm" variant="secondary" className="w-fit" disabled={pending} onClick={press}>

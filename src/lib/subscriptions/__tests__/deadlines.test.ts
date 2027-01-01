@@ -4,7 +4,7 @@ import { committedUntil, forecast, nextDecision, type Terms } from "../deadlines
 import { reviewSubscriptions, type Reviewable } from "../insights";
 import { cancellationLetter } from "../letter";
 import { isFetchableHost } from "../normalise";
-import { termsWorthOffering, validateTerms } from "../../ai/validate";
+import { termsWorthOffering, validateTerms } from "../terms";
 
 /* ---------------------------------------------------------------------------
    The deadline arithmetic, tested against the ways it can be wrong.

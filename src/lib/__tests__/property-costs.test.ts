@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scopeFor } from "@/lib/scope";
 import {
-  addCost, createProperty, deleteCost, listProperties, suggestedCosts, updateCost,
+  addCost, createProperty, deleteCost, listProperties, updateCost,
 } from "@/lib/property";
 
 /* ---------------------------------------------------------------------------
@@ -19,10 +19,9 @@ import {
    and the test that was supposed to pin it seeded rows with no `paid_on` at all,
    so it asserted the wrong rule confidently. Both are fixed here.
 
-   THREE PURPOSES, AND NO JURISDICTION MAY VARY THEM. Acquisition capitalises
-   into the asset, financing bought only the borrowing, running is the cost of
-   owning rather than buying. A pack renames the lines; it cannot change what
-   they are.
+   THREE PURPOSES, AND NO COUNTRY VARIES THEM. Acquisition capitalises into the
+   asset, financing bought only the borrowing, running is the cost of owning
+   rather than buying.
 --------------------------------------------------------------------------- */
 
 /* EVERY FIXTURE GOES THROUGH THE PORT SINCE khipu-private#144, WHICH IS WHY THIS FILE RUNS
@@ -177,45 +176,14 @@ test("clearing the paid date on a cost with no due date is refused", async () =>
   );
 });
 
-test("the kind carries a local name where a pack has one, and a neutral one where not", async () => {
-  const de = await property("In Germany", "DE");
-  await addCost(scope, { propertyId: de, kind: "transfer-tax", amount: 24_000, paidOn: "2025-04-02" });
-  assert.equal((await only(de)).costs[0]!.label, "Grunderwerbsteuer");
-
-  const gb = await property("In Britain", "GB");
-  await addCost(scope, { propertyId: gb, kind: "transfer-tax", amount: 12_000, paidOn: "2025-04-02" });
-  assert.equal((await only(gb)).costs[0]!.label, "Transfer tax", "no pack, so the neutral name");
-});
-
-test("a suggested cost is a prefill and is never a row", async () => {
-  /* THE TRAP THE THREE-WAY COST DISTINCTION EXISTS TO PREVENT. A pack's
-     expectation priced against a purchase is one keystroke from looking like a
-     figure the reader confirmed. Asking for suggestions must write nothing. */
-  const id = await property("Suggested only", "DE");
-  const before = (await only(id)).costs.length;
-
-  const suggestions = suggestedCosts("DE", "BE", 400_000);
-  assert.ok(suggestions.length > 0, "Germany has a pack, so there is something to suggest");
-
-  assert.equal((await only(id)).costs.length, before, "reading suggestions wrote nothing");
-  assert.equal((await only(id)).atCost, 400_000, "and moved no total");
-  /* READ THROUGH THE REPOSITORY RATHER THAN WITH A `WHERE property_id = ?` OF
-     ITS OWN, which is what this was. The repository read is user-scoped, so the
-     filter here is on the property alone — and the rows asserted about are the
-     same rows every other assertion in this file is about. */
-  assert.equal(
-    (await scope.store.properties.costs()).filter((c) => c.propertyId === id).length,
-    0,
-  );
-});
-
-test("a suggested cost with a degressive scale offers a range, never one rate", () => {
-  /* The statutory notary scale falls as the price rises, so the familiar "1.5%"
-     overstates it above about half a million. A single number here would be
-     confidently wrong by four figures on a normal purchase. */
-  const notary = suggestedCosts("DE", "BE", 400_000).find((c) => c.kind === "notary")!;
-  assert.ok(notary.typicalPctRange, "a range");
-  assert.equal(notary.ratePct, undefined, "and not a rate");
+test("a cost carries the kind's one name, in every country", async () => {
+  /* The jurisdiction packs used to rename a line per country (Grunderwerbsteuer,
+     ITBI). They left with #177; the kind and its name are core. */
+  for (const code of ["DE", "GB"]) {
+    const id = await property(`In ${code}`, code);
+    await addCost(scope, { propertyId: id, kind: "transfer-tax", amount: 12_000, paidOn: "2025-04-02" });
+    assert.equal((await only(id)).costs[0]!.label, "Transfer tax", code);
+  }
 });
 
 test("a linked transaction must be the reader's own", async () => {

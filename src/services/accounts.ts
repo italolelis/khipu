@@ -37,7 +37,6 @@ import { getProfile } from "@/lib/profile";
 import { ACCOUNT_KINDS } from "@/lib/schema";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 /* --- #47 --- */
-import { isShare } from "@/lib/tax/share";
 /* --- end #47 --- */
 
 const KINDS: readonly string[] = ACCOUNT_KINDS;
@@ -193,7 +192,10 @@ export const updateAccount = defineOperation<UpdateInput, { changed: boolean; me
     const next: { name?: string; kind?: string; currency?: string; ownershipShare?: number | null } = {};
     /* --- #47 --- */
     if (patch.ownershipShare !== undefined) {
-      if (patch.ownershipShare !== null && !isShare(patch.ownershipShare)) {
+      /* A FRACTION ABOVE NOTHING, UP TO ALL OF IT. The check lived in the Tax pack, the
+         share's first reader (#47); the field is the reader's and stays (#177). */
+      const n = patch.ownershipShare;
+      if (n !== null && !(Number.isFinite(n) && n > 0 && n <= 1)) {
         throw new OperationRefused("An Ownership share is a fraction above 0 and at most 1, such as 0.5.");
       }
       if (patch.ownershipShare !== account.ownershipShare) next.ownershipShare = patch.ownershipShare;

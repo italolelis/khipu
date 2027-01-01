@@ -1,36 +1,39 @@
 /* ---------------------------------------------------------------------------
    THE POPULATION FIGURES A WRAPPED YEAR IS SET BESIDE (#158, proposal § 7–8).
 
-   FROM THE READER'S JURISDICTION PACK, FROZEN INTO THE SNAPSHOT. A pack's figure
-   is revised when the statistics office revises it; a year wrapped before that
-   keeps the figure it was shown, with its source and date, so the story says
-   tomorrow what it said the day it was wrapped (ADR-0042).
+   READ BACK, NEVER COMPUTED ANY MORE (#177, ADR-0044). The figures came from the
+   reader's jurisdiction pack, and the Tax pack left core. A year wrapped while it
+   was here froze its figure into the snapshot, with its source and date, and keeps
+   rendering it: "frozen" has to stay true (ADR-0042). A year wrapped from now on
+   stores none, so the population line is left out rather than filled with a
+   figure Khipu can no longer back up.
 
-   NO PACK, NO LINE. A reader with no residence gets `GENERIC` (`XX`), which
-   carries no benchmarks, and a pack without a sourced figure carries none either:
-   the line is left out rather than filled with a figure nobody can check.
-
-   WHICH COUNTRY: the year's recorded tax residence, else the profile's, the same
-   question the Tax pack asks (`lib/tax/residence.ts`), with the wrapped year as
-   the open one. Wrapping happens days after the year closes, so where the reader
-   says they live now is where they lived for it, unless they recorded otherwise.
+   THE TYPES STAY because the stored rows carry them, and a renderer has to read
+   a block that is present (an old year) or absent (every new one).
 --------------------------------------------------------------------------- */
-import type { Scope } from "@/lib/scope";
-import { getJurisdiction } from "@/lib/tax/registry";
-import { residenceFor } from "@/lib/tax/residence";
-import type { Benchmark } from "@/lib/tax/types";
+
+/** A published population figure, with where and when it was published, so it can be checked. */
+export type Benchmark = {
+  /** A percentage, as the source states it (one decimal where it gives one). */
+  value: number;
+  /** The period it measures, such as "2025". */
+  period: string;
+  /** Who published it, as a reader would search for it: "Destatis". */
+  source: string;
+  /** The page that states the figure. */
+  url: string;
+  /** When that page published or last revised it, ISO date. */
+  published: string;
+  /** What it divides by what, in a sentence, because it is rarely what Khipu measures. */
+  measures: string;
+};
 
 export type WrappedBenchmarks = {
   householdSavingRate?: Benchmark & { country: string; countryName: string };
 };
 
-/** The benchmarks in force for `year`'s reader, from their pack. Empty when there are none. */
-export async function benchmarksFor(scope: Scope, year: number): Promise<WrappedBenchmarks> {
-  const { country } = await residenceFor(scope, year, year);
-  const pack = getJurisdiction(country);
-  const rate = pack.benchmarks?.householdSavingRate;
-  return rate ? { householdSavingRate: { ...rate, country: pack.code, countryName: pack.name } } : {};
-}
+/** What a year wrapped now stores: nothing, because no pack supplies a figure (#177). */
+export const NO_BENCHMARKS: WrappedBenchmarks = Object.freeze({});
 
 /** A stored `benchmarks` column read back. A row written before #158 stored `[]`, which is none. */
 export function readBenchmarks(raw: unknown): WrappedBenchmarks {

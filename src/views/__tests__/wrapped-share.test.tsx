@@ -117,7 +117,7 @@ test("the sheet's labels: one per allow-listed path, in the story's order", () =
 /* ---- the sheet ---------------------------------------------------------- */
 
 const { mockNavigation, render: renderView, element, attr, all } = await import("./render");
-mockNavigation("/insights/wrapped/2026");
+mockNavigation("/account/wrapped/2026");
 const { ShareSheet } = await import("@/components/wrapped/ShareSheet");
 const { WrappedStory } = await import("@/views/Wrapped");
 const { shareCardsFor } = await import("@/wrapped/share");
@@ -165,7 +165,7 @@ test("the preview is the server's image of exactly what is ticked, at the chosen
   const html = renderView(<ShareSheet year={2026} card="money" items={ITEMS} onClose={() => {}} />);
   const src = attr(element(html, 'data-slot="share-preview"')!, "src")!.replace(/&amp;/g, "&");
   const url = new URL(src, "http://khipu.test");
-  assert.equal(url.pathname, "/insights/wrapped/2026/share");
+  assert.equal(url.pathname, "/account/wrapped/2026/share");
   assert.equal(url.searchParams.get("card"), "money");
   assert.equal(url.searchParams.get("size"), "story");
   assert.deepEqual(url.searchParams.get("on")!.split(","), ["money.savingsRate.value", "money.lastYearSavingsRate.value", "money.monthsWithData"]);
@@ -191,7 +191,7 @@ test("the story offers Share only on a card with an image, and only the items th
 });
 
 test("every animal draws on the share image through Satori, which refuses what a browser forgives", async () => {
-  const { shareImage } = await import("@/app/insights/wrapped/[year]/share/image");
+  const { shareImage } = await import("@/app/account/wrapped/[year]/share/image");
   const animals = ["beaver", "squirrel", "owl", "camel", "bee", "otter", "fox", "dolphin"] as const;
   for (const animal of animals) {
     const s = wrapped({ personality: { ...BEAVER, result: { kind: "animal", animal, traits: ["keeper", "steady", "grower"] } } });

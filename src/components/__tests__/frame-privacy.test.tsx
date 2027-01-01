@@ -21,7 +21,7 @@ const { Frame } = await import("@/components/chrome/frame");
 const { Money } = await import("@/components/ui/money");
 
 const draw = (privacy: boolean) => render(
-  <Frame rail="auto" privacy={privacy} bar={<header>bar</header>}>
+  <Frame rail="auto" privacy={privacy}>
     <main><Money n={1200} currency="EUR" /></main>
   </Frame>,
 );

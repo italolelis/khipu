@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heroOf, mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
+import { element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
 
 mockNavigation("/networth");
 
@@ -63,9 +63,9 @@ test("THE TOTAL IS AT MARKET VALUE, AND NAMES THE POSITIONS HELD AT COST AND THE
 
   assert.match(read, /Held at cost, because no market price is stored: Unpriced Fund/);
   assert.match(read, /Priced more than 5 days ago: Priced Fund \(2020-01-02\)/);
-  assert.match(read, /investments priced as of 2020-01-02/);
+  assert.match(read, /Investments are priced as of 2020-01-02/);
   // 24,000 + 5,000 broker cash + 92,000 market + 3,000 cost, not the 112,000 the cost basis gave.
-  assert.match(read, /€124,000 of assets/);
+  assert.match(read, /You own €124,000/);
 });
 
 test("THE PAGE CONTRACT: with accounts and with none", () => {
@@ -115,8 +115,8 @@ test("WHAT EQUITY HAS ACTUALLY PAID IS SAID TO BE IN THE TOTAL, and what is owed
     scenario: 120_000, withheld: null, grants: 2, realised: 18_000, owed: 4_000,
   }));
 
-  assert.match(read, /€18,000 — IS in\s*the total already, as cash/);
-  assert.match(read, /€4,000 is agreed and not yet paid, so it is not\s*in either figure/);
+  assert.match(read, /What it has paid so far, €18,000, is in the total already, as cash/);
+  assert.match(read, /€4,000 is agreed and not yet paid, so it is in neither figure/);
 });
 
 test("an unpriced grant says why rather than printing a zero beside 'not counted above'", () => {
@@ -160,7 +160,7 @@ test("A TOTAL THAT COULD NOT VALUE AN ACCOUNT NAMES IT AND WHY, and never shows 
   assert.match(read, /Joint: The bank sent no balance for this account\./);
   // Not as an empty balance in the notice, and not in the account list below it either.
   assert.doesNotMatch(read, /Joint \(€\s*0\)/);
-  assert.match(read, /Joint\n—\n—\n—/, "its row in the list has a dash for rate and for balance");
+  assert.match(read, /Joint\n–\n–\n–\n/, "its row in the list has a mark for institution, rate and balance");
   // The total is of what is known: the same as without the account at all.
   const without = draw(data({ accounts: [{ id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 }] }));
   assert.equal(heroOf(draw(data({ accounts: [
@@ -183,8 +183,8 @@ test("THE EMERGENCY FUND SAYS WHICH LIQUID ACCOUNTS IT DID NOT COUNT, AND EVERY 
     ],
   })));
 
-  assert.match(read, /4 liquid accounts are not counted in the runway/, "the emergency fund says it");
-  assert.match(read, /Pot 4\n—\n—\n—\nReason 4 from the bank\./, "the fourth is named, with its reason on its row, where the list is");
+  assert.match(read, /4 cash accounts are not counted here, because no balance is known for them/, "the emergency fund says it");
+  assert.match(read, /Pot 4\n–\n–\n–\nReason 4 from the bank\./, "the fourth is named, with its reason on its row, where the list is");
   for (let i = 1; i <= 4; i++) assert.match(read, new RegExp(`Reason ${i} from the bank\\.`));
   assert.match(read, /And 1 more\./);
 });
@@ -229,23 +229,34 @@ test("A GROUP WHOSE ONLY ACCOUNT HAS NO KNOWN BALANCE AND NO POSITIONS GIVES THE
     holdings: [],
   })));
 
-  assert.match(read, /Brokerage\n[^\n]*—[^\n]*\n[^\n]*The export carries no balance\./, "the group row withholds, with its reason");
+  assert.match(read, /Brokerage\n–\n[^\n]*The export carries no balance\./, "the group row withholds, with its reason");
   assert.doesNotMatch(read, /Brokerage\n[^\n]*€\s*0\b/);
   assert.match(read, /One account is not in these totals, because no balance is known for it/, "and it is still named, because nothing of it is in the total");
 });
 
 test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
-  assert.doesNotMatch(reading(draw()), /not counted in the runway/);
+  assert.doesNotMatch(reading(draw()), /not counted here/);
   assert.doesNotMatch(reading(draw()), /no balance is known/);
 });
 
-test("the stat row is four tiles, and gross assets is the one that went", () => {
-  /* Five drew as three-then-two, and the hero's own note already says
-     "€X of assets, less €Y owed" — the fifth tile repeated a number from four
-     lines above it. */
-  const labels = tiles(draw()).map((t) => t.label);
+test("WHAT IS OWNED AND WHOSE IT IS ARE TWO BARS OF ONE LENGTH, and there are no tiles", () => {
+  /* Liabilities and leverage were two tiles about one length; liquid cash and the runway each
+     repeated a row below. 121,000 owned less 30,000 owed. */
+  const html = draw(data({ loans: [{ id: 1, propertyId: 1, name: "Loan", lender: "Bank", currency: "EUR", facility: 30_000, drawn: 30_000, outstanding: 30_000, baseOutstanding: 30_000 }] }));
+  assert.deepEqual(tiles(html), []);
+  const bars = element(html, 'data-slot="owned-bars"') ?? "";
+  assert.match(reading(bars), /What you own\s*€121,000/);
+  assert.match(reading(bars), /Yours €91,000\s*Owed €30,000/);
+  assert.equal(heroOf(html)?.value, "€91,000", "the ink half is the figure above it");
+  const widths = [...bars.matchAll(/style="width:([\d.]+)%"/g)].map((m) => m[1]);
+  assert.deepEqual(widths, ["100", "100"]);
+});
 
-  assert.deepEqual(labels, ["Liabilities", "Leverage", "Liquid cash", "Emergency runway"]);
+test("HOW SOON IT COULD BE USED ADDS UP TO WHAT IS OWNED", () => {
+  const html = draw();
+  const rows = [...html.matchAll(/<tr data-part="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(rows, ["cash", "investments"], "only what there is, soonest first");
+  assert.match(reading(html), /Today\n[^]*€24,000\nIn a few days\n[^]*€97,000/);
 });
 
 test("WITH NOTHING RECORDED IT COUNTS ACCOUNTS, NOT MONEY", () => {

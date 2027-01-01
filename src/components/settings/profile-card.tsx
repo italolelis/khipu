@@ -8,7 +8,6 @@ import { Info as InfoDisclosure } from "@/components/ui/info";
 import { INLINE_HINT_CHARS } from "@/components/ui/field";
 import { numberFromInput } from "@/lib/profile-cards";
 import type { Profile } from "@/lib/profile";
-import type { Jurisdiction } from "@/lib/tax/types";
 import { fieldClass } from "./profile-card-save";
 import { cn } from "@/lib/utils";
 
@@ -30,9 +29,8 @@ import { cn } from "@/lib/utils";
 /** What every card is handed. `defaultOpen` is for a test or a deep link; the cards ship shut. */
 export type CardProps = {
   profile: Profile;
-  jurisdictions: Array<{ code: string; name: string }>;
-  /** Field definitions per jurisdiction, so switching country needs no round trip. */
-  fieldsByCode: Record<string, Jurisdiction["fields"]>;
+  /** The residence picker's options, "Not specified" (`XX`) first. */
+  countries: Array<{ code: string; name: string }>;
   defaultOpen?: boolean;
   /** About you's take-home inference (khipu-private#438); absent where a caller has none to give. */
   inferredTakeHome?: TakeHomeInference;
@@ -48,7 +46,7 @@ export function SaveRow({ pending, msg, onSave }: {
         {pending ? "Saving…" : "Save"}
       </Button>
       {msg && (
-        <span role="status" className={`text-[12.5px] ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
+        <span role="status" className={`text-base ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
           {msg.text}
         </span>
       )}
@@ -61,7 +59,7 @@ export function Num({
 }: { label: string; value: number; onChange: (v: number) => void; step?: number; help?: string }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-[11.5px] font-medium text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium text-muted-foreground">{label}</span>
       <input
         type="number" step={step} value={Number.isFinite(value) ? value : ""} className={fieldClass}
         onChange={(e) => onChange(numberFromInput(e.target.value))}
@@ -89,7 +87,7 @@ export function FieldHint({ hint, label, block }: { hint?: string; label: string
   if (!hint) return null;
   if (hint.length <= INLINE_HINT_CHARS) {
     return (
-      <span className={cn("text-[11px] leading-relaxed text-muted-foreground", block && "block")}>
+      <span className={cn("text-sm text-muted-foreground", block && "block")}>
         {hint}
       </span>
     );

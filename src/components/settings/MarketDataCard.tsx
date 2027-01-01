@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { JOBS_FINISHED } from "@/lib/job-events";
-import { CandlestickChart, Check, Loader2, Pencil } from "lucide-react";
+import { Check, Loader2, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,7 +43,7 @@ const STALE_DAYS = 5;
 /* NO REFRESH BUTTON, AND THERE WAS ONE. It ran a whole price sync inside a
    server action, so its reply waited for every instrument and re-rendered the
    page around it — and it was the second "fetch now" control in the app, three
-   levels down, beside the Sync in the app bar that fetched everything except
+   levels down, beside the Sync everything that fetched everything except
    prices. Sync fetches prices now (`startSyncAll`), through the same job the
    automatic refresh uses. What stays here is what only this card can do:
    correct a listing the provider got wrong. */
@@ -71,17 +71,16 @@ export function MarketDataCard() {
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2.5">
-          <CandlestickChart className="size-4 text-[var(--chart-5)]" aria-hidden />
           <CardTitle>Market data</CardTitle>
           {securities && (
             <Badge variant="outline">{priced}/{securities.length} priced</Badge>
           )}
         </div>
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           Daily closes from Yahoo Finance — no key needed. Instruments are matched to a listing
           via openFIGI, preferring the <strong>euro line on Xetra</strong> so no currency
           conversion is dragged into your returns. FX, where it is needed, comes from the ECB.
-          Closes refresh on their own each trading day; <strong>Sync</strong> in the top bar
+          Closes refresh on their own each trading day; <strong>Sync</strong> on Accounts
           fetches them now.
         </p>
       </CardHeader>
@@ -98,7 +97,7 @@ export function MarketDataCard() {
             was stale — a figure that is no longer true and does not admit it,
             which is the exact failure `use-refresh.ts` was written about. */}
         {error && (
-          <p className={`text-[12.5px] ${TONE_TEXT.warn}`} data-slot="securities-failed">
+          <p className={`text-base ${TONE_TEXT.warn}`} data-slot="securities-failed">
             Khipu could not read your instruments just now, so anything below is from before.
             Reload to try again.
           </p>
@@ -107,7 +106,7 @@ export function MarketDataCard() {
           /* `aria-busy` is what the smoke suite waits on before it counts words:
              while this line stands, the AI card below sits above the fold, and
              the count measured the fetch's timing instead of the page (khipu-private#226). */
-          <p className="text-[12.5px] text-muted-foreground" data-slot="securities-pending"
+          <p className="text-base text-muted-foreground" data-slot="securities-pending"
             role="status" aria-busy="true">
             Loading your instruments…
           </p>
@@ -126,17 +125,17 @@ export function MarketDataCard() {
               render: (sec) => (
                 <div>
                   <div className="max-w-[20rem] truncate" title={sec.name}>{sec.name}</div>
-                  <div className="text-[10.5px] text-muted-foreground">
+                  <div className="text-sm text-muted-foreground">
                     {sec.isin ?? "no ISIN"}{sec.exchange ? ` · ${sec.exchange}` : ""}
                   </div>
                   {sec.resolveError && (
-                    <div className={`text-[10.5px] ${TONE_TEXT.warn}`}>{sec.resolveError}</div>
+                    <div className={`text-sm ${TONE_TEXT.warn}`}>{sec.resolveError}</div>
                   )}
                   {/* SAID, NOT SETTLED (ADR-0041): the listing is shared and routes
                       on the first class it was filed under; this reader's import
                       says another, and only the reader can tell which is right. */}
                   {sec.classConflict && (
-                    <div className={`text-[10.5px] ${TONE_TEXT.warn}`}>
+                    <div className={`text-sm ${TONE_TEXT.warn}`}>
                       Your import calls this {sec.classConflict.mine}; it is priced as {sec.classConflict.routed}.
                     </div>
                   )}
@@ -160,7 +159,7 @@ export function MarketDataCard() {
                 return sec.lastPrice != null ? (
                   <>
                     <span className="font-semibold"><WithAmounts text={`${sec.lastPrice.toFixed(2)} ${sec.currency}`} /></span>
-                    <div className={`text-[10.5px] ${stale ? "text-[var(--chart-4)]" : "text-muted-foreground"}`}>
+                    <div className={`text-sm ${stale ? "text-[var(--warn)]" : "text-muted-foreground"}`}>
                       <Dt iso={sec.lastPriceDate} />{stale ? ` · ${ageDays}d old` : ""}
                     </div>
                   </>
@@ -175,12 +174,12 @@ export function MarketDataCard() {
                   {sec.priceDays ? `${sec.priceDays.toLocaleString()}d` : "—"}
                 </span>
               ),
-              total: (rows) => `${rows.reduce((n, x) => n + x.priceDays, 0).toLocaleString()}d`,
+              // No total: ten histories added together are not a length of anything.
             },
           ]}
         />}
 
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Click a symbol to correct it — useful when a fund resolves to a thin secondary listing.
           A symbol is verified against the provider before it is saved, and a manual choice is
           never overwritten by a later sync.
@@ -213,22 +212,22 @@ function SymbolCell({ id, symbol, manual, onSaved }: {
             autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
             placeholder="VWCE.DE" spellCheck={false}
-            className="w-28 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11.5px]"
+            className="w-28 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-sm"
           />
           <Button size="sm" variant="ghost" disabled={pending} onClick={commit}>
             {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
           </Button>
         </span>
-        {err && <span className="text-[10.5px] text-[var(--neg)]">{err}</span>}
+        {err && <span className="text-sm text-[var(--neg)]">{err}</span>}
       </span>
     );
   }
 
   return (
     <button onClick={() => setEditing(true)}
-      className="group inline-flex items-center gap-1.5 font-mono text-[11.5px] hover:underline">
-      {symbol ?? <span className="text-[var(--chart-4)]">set symbol</span>}
-      {manual && <Badge variant="outline" className="font-sans text-[9px]">manual</Badge>}
+      className="group inline-flex items-center gap-1.5 font-mono text-sm hover:underline">
+      {symbol ?? <span className="text-[var(--warn)]">set symbol</span>}
+      {manual && <Badge variant="outline" className="font-sans text-sm">manual</Badge>}
       <Pencil className="size-3 opacity-0 transition-opacity group-hover:opacity-60" />
     </button>
   );

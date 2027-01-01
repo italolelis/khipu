@@ -94,10 +94,10 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
     if (!("error" in r)) setMonths((prev) => ({ ...prev, [year]: r.months }));
   }
 
-  if (error) return <p className="text-[12.5px] text-destructive">{error}</p>;
+  if (error) return <p className="text-base text-destructive">{error}</p>;
   if (!view) {
     return (
-      <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+      <p className="flex items-center gap-1.5 text-base text-muted-foreground">
         <Loader2 className="size-3.5 animate-spin" /> Working out the schedule…
       </p>
     );
@@ -110,19 +110,19 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
        a six-figure total, for a facility that had not been drawn. The type
        carries a plan or a reason and never both, so there is no branch here for
        a case that cannot happen. */
-    return <p className="text-[12.5px] text-muted-foreground">{NO_PLAN[view.withheld]}</p>;
+    return <p className="text-base text-muted-foreground">{NO_PLAN[view.withheld]}</p>;
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         <Money n={view.totalInterest} currency={currency} /> of interest over the whole loan
         {view.totalCostOfCredit > view.totalInterest && (
           <> · <Money n={view.totalCostOfCredit} currency={currency} /> including fees and commitment charges</>
         )}
       </p>
 
-      {view.yearly.map((y) => (
+      <div>{view.yearly.map((y) => (
         <ExpandableRow
           key={y.year}
           testId={`loan-year-${y.year}`}
@@ -134,11 +134,11 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
             <Money n={y.principal + y.extra} currency={currency} /> off the balance
           </>}
           trailing={
-            <span className="tnum text-[12.5px]"><Money n={y.closing} currency={currency} /></span>
+            <span className="tnum text-base"><Money n={y.closing} currency={currency} /></span>
           }
         >
           {loading.has(y.year) ? (
-            <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <Loader2 className="size-3 animate-spin" /> Loading {y.year}…
             </span>
           ) : (
@@ -176,7 +176,7 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
             />
           )}
         </ExpandableRow>
-      ))}
+      ))}</div>
     </div>
   );
 }

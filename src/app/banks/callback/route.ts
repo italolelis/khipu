@@ -24,6 +24,9 @@ export const dynamic = "force-dynamic";
    within this reader's scope: a state from someone else's link finds nothing.
    `src/proxy.ts` sends a request with no session to sign in, as for any page.
 
+   A CONSENT THE NATIVE APP STARTED NEVER REACHES THIS ROUTE (#192, ADR-0045): the proxy
+   forwards it to the app first, whatever session the browser holds.
+
    A REFUSAL IS A SENTENCE ON CONNECTIONS, NEVER A 500: a reused, expired or unknown
    state, a reader who declined at the bank, a code the vendor refused. Anything
    else is a bug and propagates.

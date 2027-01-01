@@ -20,23 +20,21 @@
    `subscriptions/{id}/term-applications`. An event is not stored, so it answers
    `200` with what it did and has no `Location`. Attaching a charge IS a stored
    link, so it is `PUT /subscriptions/{id}/charges/{transaction_id}` and detaching
-   it `DELETE`. The terms lookup is a job, so it is `202` at
-   `subscription-term-lookups` like `rule-suggestions`.
+   it `DELETE`.
 --------------------------------------------------------------------------- */
 import { money, moneyFigure, type MoneyFigure } from "../figure";
 import {
   applyTerms as applyTermsOp, confirmSubscriptionProposals as confirmProposalsOp, confirmTerms as confirmTermsOp,
   createSubscription as createOp, deleteSubscription as deleteOp, dismissSubscriptionProposals as dismissProposalsOp,
-  draftCancellation as draftOp, getSubscription as getOp, getSubscriptionCharges as getChargesOp,
+  draftCancellation as draftOp, getCommitmentForecast as getForecastOp, getSubscription as getOp, getSubscriptionCharges as getChargesOp,
   getSubscriptionProposals as getProposalsOp, getSubscriptions as getListOp, getSubscriptionTerms as getTermsOp,
   getUnattachedSubscriptionCharges as getCandidatesOp, InvalidCursor, linkSubscriptionCharge as linkOp,
-  lookUpTerms as lookUpTermsOp, rematchSubscriptions as rematchOp, unlinkSubscriptionCharge as unlinkOp,
+  rematchSubscriptions as rematchOp, unlinkSubscriptionCharge as unlinkOp,
   updateSubscription as updateOp, type Proposal, type Subscription, type SubscriptionInput,
   type SubscriptionTerms,
 } from "@/services/subscriptions";
 import { ApiProblem } from "../problem";
 import { need, type Handler } from "../handler-types";
-import { acceptedJob } from "./jobs";
 import { memberLocation, writeCall, deleted } from "./writes";
 import type { components } from "../generated/openapi";
 
@@ -184,6 +182,40 @@ function nextLink(request: Request, cursor: string | null): { next?: string } {
 
 /* --------------------------------- the reads -------------------------------- */
 
+export const NO_DEADLINE_COST = "no price is recorded, so what missing this date costs is unknown";
+
+export const getCommitmentForecast: Handler<"getCommitmentForecast"> = async ({ ctx }) => {
+  const f = await getForecastOp(need(ctx), undefined);
+  const inBase = (n: number) => money(n, f.currency);
+  return {
+    status: 200,
+    body: {
+      currency: f.currency,
+      total: inBase(f.total),
+      months: f.months.map((m) => ({
+        month: m.month,
+        total: inBase(m.total),
+        charges: m.charges.map((c) => ({
+          subscription_id: c.subscriptionId, name: c.name, date: c.date, amount: inBase(c.amount),
+        })),
+      })),
+      subscriptions: f.subscriptions.map((x) => ({
+        subscription_id: x.subscriptionId, name: x.name, total: inBase(x.total),
+      })),
+      notice_deadlines: f.pins.map((p) => ({
+        subscription_id: p.subscriptionId,
+        name: p.name,
+        date: p.date,
+        cost: optionalMoney(p.cost, p.currency, NO_DEADLINE_COST),
+        urgent: p.urgent,
+      })),
+      left_out: f.leftOut.map((x) => ({
+        subscription_id: x.subscriptionId, name: x.name, currency: x.currency, reason: x.reason,
+      })),
+    },
+  };
+};
+
 export const getSubscriptions: Handler<"getSubscriptions"> = async ({ ctx }) =>
   ({ status: 200, body: { items: (await getListOp(need(ctx), undefined)).map(toWire) } });
 
@@ -319,10 +351,4 @@ export const rematchSubscriptions: Handler<"rematchSubscriptions"> = async ({ ct
   const w = writeCall({ query, headers });
   const out = await rematchOp(need(ctx), undefined, w.options);
   return { status: 200, body: { attached: out.attached, message: out.message, ...w.marker() }, headers: w.headers() };
-};
-
-/** The `202`, as `requestPriceRefresh` has it: the Operation claims the job and starts the work after the claim commits. */
-export const lookUpTerms: Handler<"lookUpTerms"> = async ({ request, ctx, query, headers, body }) => {
-  const w = writeCall({ query, headers });
-  return acceptedJob(request, w, await lookUpTermsOp(need(ctx), { ids: body.subscription_ids }, w.options));
 };

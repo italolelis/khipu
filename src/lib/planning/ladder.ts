@@ -117,7 +117,7 @@ export function commitmentLadder(months: ExpectedMonth[]): Ladder {
 export type ScopedMonth = {
   month: string;
   total: number;
-  charges: Array<{ name: string; date: string; amount: number }>;
+  charges: Array<{ name: string; date: string; amount: number; ref: string }>;
 };
 
 /**
@@ -132,7 +132,7 @@ export function monthsOfScope(months: ExpectedMonth[], scope: CommitmentScope): 
     return {
       month: m.month,
       total: charges.reduce((n, c) => n + cents(c.amount), 0) / 100,
-      charges: charges.map((c) => ({ name: c.label, date: c.date, amount: c.amount })),
+      charges: charges.map((c) => ({ name: c.label, date: c.date, amount: c.amount, ref: c.ref })),
     };
   });
 }

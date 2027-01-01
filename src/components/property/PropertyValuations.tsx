@@ -71,15 +71,15 @@ export function PropertyValuations({ propertyId, currency, atCost, valuations, v
               and showing it as a row means choosing it is the same gesture as
               choosing anything else rather than a hidden "reset". */}
           <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-surface-2 px-3.5 py-3">
-            <span className="flex flex-wrap items-baseline gap-1.5 text-[12.5px]">
+            <span className="flex flex-wrap items-baseline gap-1.5 text-base">
               <span className="font-medium">At cost</span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-sm text-muted-foreground">
                 price plus the acquisition costs that have been paid — checkable against your
                 transactions
               </span>
             </span>
             <span className="flex items-center gap-2">
-              <span className="tnum text-[12.5px]"><Money n={atCost} currency={currency} /></span>
+              <span className="tnum text-base"><Money n={atCost} currency={currency} /></span>
               {valueBasis === "cost" ? (
                 <Badge variant="secondary">
                   <Check className="size-3" />
@@ -104,10 +104,10 @@ export function PropertyValuations({ propertyId, currency, atCost, valuations, v
               key={v.id}
               className="flex flex-col gap-1.5 rounded-lg bg-surface-2 px-3.5 py-3"
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12.5px]">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 text-base">
                 <span className="flex flex-wrap items-baseline gap-1.5">
                   <span className="font-medium">{v.methodLabel}</span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-sm text-muted-foreground">
                     for <Dt iso={v.asOf} />
                     {v.source ? ` · ${v.source}` : ""}
                     {v.confidence ? ` · ${v.confidence} confidence` : ""}
@@ -124,10 +124,9 @@ export function PropertyValuations({ propertyId, currency, atCost, valuations, v
                         source never made — and it stopped being hypothetical when
                         the valuation research began REFUSING a single bound that
                         contradicted its own centre, so a low-only figure became a
-                        designed outcome rather than a freak reply. `ValuationAssist`
-                        already required both; this did not. */}
+                        designed outcome rather than a freak reply. */}
                     {v.low != null && v.high != null && (
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-sm text-muted-foreground">
                         {" "}(<Money n={v.low} currency={v.currency} />–<Money n={v.high} currency={v.currency} />)
                       </span>
                     )}
@@ -156,7 +155,7 @@ export function PropertyValuations({ propertyId, currency, atCost, valuations, v
               </div>
 
               {v.basis && (
-                <p className="text-[11px] leading-snug text-muted-foreground">{v.basis}</p>
+                <p className="text-sm text-muted-foreground">{v.basis}</p>
               )}
               {v.url && (
                 /* THE BARE HOST, never a friendly label. There is no provider
@@ -164,13 +163,13 @@ export function PropertyValuations({ propertyId, currency, atCost, valuations, v
                    being sent before they go. */
                 <a
                   href={v.url} target="_blank" rel="noopener noreferrer"
-                  className="self-start text-[11px] text-muted-foreground underline hover:text-foreground"
+                  className="self-start text-sm text-muted-foreground underline hover:text-foreground"
                 >
                   {hostOf(v.url)}
                 </a>
               )}
               {!v.admissible && (
-                <p className="text-[11px] leading-snug text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   Shown with its source and kept out of net worth. It is an estimate, not evidence
                   — an index applied to one property produces a number about the region.
                 </p>

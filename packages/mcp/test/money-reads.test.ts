@@ -14,7 +14,7 @@ import { startMcp, textOf, unfilteredTools, type McpHarness } from "./harness";
 
 const NAMES = [
   "get_cashflow", "get_signals", "get_cash_position", "search_transactions",
-  "list_accounts", "get_budgets", "list_goals", "list_subscriptions",
+  "list_accounts", "get_budgets", "list_subscriptions",
 ];
 
 type Fig = { status: string; value?: unknown; reason?: string; provenance?: string };
@@ -125,7 +125,7 @@ test("SIGNALS COME BACK WITH WHAT THEY REST ON, AND CASH POSITION WITH ITS RUNWA
 });
 
 test("SIGNALS NEED khipu.read: A NARROWER TOKEN IS AN ERROR RESULT NAMING IT", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.goals.read"], tools: unfilteredTools() });
+  const mcp = await startMcp({ permissions: ["khipu.subscriptions.read"], tools: unfilteredTools() });
   try {
     for (const tool of ["get_signals", "get_cash_position"]) {
       const r = await mcp.callTool(tool);
@@ -238,25 +238,6 @@ test("BUDGETS: WITH NO INCOME THE PLAN IS WITHHELD, NOT NEGATIVE", async () => {
   } finally { await mcp.close(); }
 });
 
-test("GOALS: PROGRESS IS KNOWN WITH A FUNDING ACCOUNT AND WITHHELD WITHOUT ONE", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.goals.read"], tools: unfilteredTools() });
-  try {
-    const acct = await account(mcp, "Savings");
-    await mcp.scope.store.balances.record({ accountId: acct.id, date: "2026-01-02", balance: 1000 });
-    const funded = await mcp.scope.store.goals.create({ name: "Car", target: 5000, targetDate: "2099-01-01" });
-    await mcp.scope.store.goals.setFunding(funded.id, [acct.id]);
-    await mcp.scope.store.goals.create({ name: "Boat", target: 100 });
-    const r = await mcp.callTool("list_goals");
-    assert.notEqual(r.isError, true, textOf(r));
-    const s = r.structuredContent as { items: Array<{ name: string; progress: Fig; months_to_target?: number }> };
-    const by = Object.fromEntries(s.items.map((g) => [g.name, g]));
-    assert.equal(by.Car!.progress.status, "KNOWN");
-    assert.equal(by.Boat!.progress.status, "WITHHELD");
-    assert.match(by.Boat!.progress.reason ?? "", /funding source/);
-    assert.equal(by.Boat!.months_to_target, undefined);
-  } finally { await mcp.close(); }
-});
-
 test("SUBSCRIPTIONS: A PRICED ONE IS KNOWN, AN UNPRICED ONE WITHHOLDS ITS COST WITH A REASON", async () => {
   const mcp = await startMcp({ permissions: ["khipu.subscriptions.read"] });
   try {
@@ -277,7 +258,7 @@ test("A TOKEN WITHOUT THE RESOURCE'S PERMISSION IS AN ERROR RESULT NAMING IT", a
   try {
     const want: Record<string, string> = {
       get_cashflow: "transactions", search_transactions: "transactions", list_accounts: "accounts",
-      get_budgets: "budgets", list_goals: "goals", list_subscriptions: "subscriptions",
+      get_budgets: "budgets", list_subscriptions: "subscriptions",
     };
     for (const [tool, resource] of Object.entries(want)) {
       const r = await mcp.callTool(tool, tool === "get_cashflow" ? { recent: 1 } : {});

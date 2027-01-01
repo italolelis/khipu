@@ -1,24 +1,27 @@
 "use client";
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { NoData } from "@/views/NoData";
 import { BudgetBar } from "@/components/charts/BudgetBar";
 import { notClosed, type Pace } from "@/lib/cashflow-month";
-import { BarChart3, Columns3, Table as TableIcon, Waypoints } from "lucide-react";
 import { PeriodFilter } from "@/components/PeriodFilter";
 import { ViewSwitch } from "@/components/ui/view-switch";
-import { Stat } from "@/components/ui/stat";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { RankedBars } from "@/components/charts/RankedBars";
 import { Sankey, type SankeyGroup } from "@/components/charts/Sankey";
-import { SplitBar, type SplitColumn } from "@/components/cashflow/SplitBar";
+import { GroupBars, type MoneyGroup } from "@/components/cashflow/GroupBars";
+import { MonthColumns } from "@/components/charts/MonthColumns";
 import { EXPANDED_CATEGORY_CAP } from "@/components/charts/sankey-model";
 import { Callout, Section } from "@/components/ui/section";
-import { money, pct } from "@/lib/format";
+import { OTHER_COLOR, TONE_TEXT } from "@/components/ui/tone";
+import { Swatch } from "@/components/charts/PartsBar";
+import { cn } from "@/lib/utils";
+import { pct } from "@/lib/format";
 import { Money, WithAmounts } from "@/components/ui/money";
-import { SPEND_BUCKET_OPTIONS } from "@/lib/buckets";
+import { LEFT_OVER, SPEND_BUCKET_OPTIONS } from "@/lib/buckets";
+import type { FlowMonth } from "@/lib/overview-charts";
 import { budgetVariance, cashflowMetrics, foldedLeaves, leftOver, rankedLines } from "@/lib/selectors";
 import { netSalesNote } from "@/lib/net-sales";
 import { OWN_TRANSFER_REMEDY, ownTransfersNote } from "@/lib/own-transfers";
@@ -32,29 +35,22 @@ import type { MonthRef } from "@/db/rollup";
    (GLOSSARY.md), the figure `leftOver` computes and the Overview leads with. */
 const BUCKET_COLOR: Record<SpendBucket | "surplus", string> = {
   ...(Object.fromEntries(SPEND_BUCKET_OPTIONS.map((b) => [b.value, b.color])) as Record<SpendBucket, string>),
-  surplus: "var(--chart-4)",
+  surplus: LEFT_OVER.color,
 };
-/* THE CARD'S OWN WORDS FOR THE GROUPS (#117), used by all four readings so the
+/* THE CARD'S OWN WORDS FOR THE GROUPS (#117), used by all three readings so the
    same money is not "Investment" in one and "Invested" in the next. They are the
    registry's `flow` words, which the Overview's month-by-month chart reads too. */
 const BUCKET_LABEL: Record<SpendBucket | "surplus", string> = {
   ...(Object.fromEntries(SPEND_BUCKET_OPTIONS.map((b) => [b.value, b.flow])) as Record<SpendBucket, string>),
-  surplus: "Left over",
-};
-const BUCKET_NOTE: Record<SpendBucket | "surplus", string> = {
-  fixed: "contractual, every month",
-  invest: "to assets you own",
-  variable: "all choice",
-  surplus: "not given a job",
+  surplus: LEFT_OVER.label,
 };
 
-/** The four readings of one month. The split bar leads (#117): how much, with
- *  nothing to trace. Then flow → rank → figures: shape, magnitude, exactness. */
+/** The three readings of one month. Bars lead (#117): how much and of what, with nothing to
+ *  trace. Then the cords, for the shape of it, and the table for exactness. */
 const VIEWS = [
-  { key: "split", label: "Split", title: "Where every euro went", icon: Columns3 },
-  { key: "flow", label: "Flow", title: "Income flow", icon: Waypoints },
-  { key: "ranked", label: "Ranked", title: "Every category, ranked", icon: BarChart3 },
-  { key: "table", label: "Figures", title: "All figures", icon: TableIcon },
+  { key: "bars", label: "Bars" },
+  { key: "cords", label: "Cords" },
+  { key: "table", label: "Table" },
 ] as const;
 
 /**
@@ -63,7 +59,7 @@ const VIEWS = [
  * `views/CashflowTrend.tsx`); this one is a single month in full.
  */
 export function Cashflow({
-  data, months, period, categories, pace, closedThrough,
+  data, months, period, categories, pace, closedThrough, around = [],
 }: {
   data: FinanceData;
   /** Every month, with no lines — enough to label the picker. */
@@ -98,9 +94,11 @@ export function Cashflow({
    * forgets it fails the type check and does not mark nothing.
    */
   closedThrough: string | undefined;
+  /** Twelve months with this one among them, oldest first: what the month is read against, and how it is picked. */
+  around?: FlowMonth[];
 }) {
   const router = useRouter();
-  const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("split");
+  const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("bars");
   /* THE ONE GROUP THE SANKEY HAS OPEN. Absent is two levels, which is how it
      opens: the model draws categories only for a group somebody asked for. */
   const [open, setOpen] = useState<string | undefined>(undefined);
@@ -144,12 +142,9 @@ export function Cashflow({
   const ranked = useMemo(
     () => (period ? rankedLines(period, categories) : []), [period, categories],
   );
-  const leaves = useMemo(
-    () => (period ? foldedLeaves(period, categories) : null), [period, categories],
-  );
-  /* THE SANKEY'S CATEGORIES ARE UNFOLDED, because its model owns the cap: fed the
-     split bar's already-folded list it would rank an "Other fixed (3)" beside the
-     rest and then mint a second Other. */
+  /* THE SANKEY'S CATEGORIES ARE UNFOLDED, because its model owns the cap: fed an
+     already-folded list it would rank an "Other fixed (3)" beside the rest and then
+     mint a second Other. */
   const flowLeaves = useMemo(
     () => (period ? foldedLeaves(period, categories, { fixed: Infinity, invest: Infinity, variable: Infinity }) : null),
     [period, categories],
@@ -166,7 +161,7 @@ export function Cashflow({
     [data?.oneOffs, period],
   );
 
-  if (!period || !m || !leaves || !flowLeaves) {
+  if (!period || !m || !flowLeaves) {
     /* THE COPY USED TO BE A FIXTURE INSTRUCTION — "add a `periods` array" — which
        is the right sentence for whoever seeded the database and the wrong one for
        the reader who has just installed this and imported nothing. */
@@ -190,10 +185,9 @@ export function Cashflow({
      reads the same function, so the two cannot print different figures under one
      name. A month that spent more than it earned keeps its negative. */
   const lo = leftOver({ months: 1, moneyIn: m.netIncome, spent: m.fixed + m.variable, invested: m.invest });
-  /* A COLUMN AND A SEGMENT NEED A NUMBER, and a withheld month (not reachable for a window of
+  /* A GROUP NEEDS A NUMBER, and a withheld month (not reachable for a window of
      one, but the type says it can be) has none to give them: they stay at nothing here, and
-     the hero beside them says why instead of printing it. The figure itself is only ever
-     `lo`'s: the hero's delta read `m.surplus`, a second subtraction of the same rows. */
+     the hero above them says why instead of printing it. */
   const leftOverAmount = lo.kind === "known" ? lo.perMonth : 0;
 
   const groups: SankeyGroup[] = SPEND_BUCKETS
@@ -214,46 +208,71 @@ export function Cashflow({
       leaves: [],
     });
   }
-  const columns: SplitColumn[] = [
-    ...SPEND_BUCKETS.map((b) => ({
-      key: b, label: BUCKET_LABEL[b], note: BUCKET_NOTE[b], color: BUCKET_COLOR[b],
-      total: m[b], rows: leaves[b] ?? [],
+  /* WHAT THE GROUP IS A SHARE OF, under its total. These were two tiles above the card, a
+     savings rate and a discretionary share, each a second figure for a group that is
+     drawn below. NO INCOME MEANS NO SHARE OF INCOME, and no judgement either: "Below
+     target" cannot be said of a month that has not been paid, so the reason stands where
+     the share would. */
+  const ofIncome = (n: number) => <span className="tnum">{pct(n, 0)} of income</span>;
+  const none = "No income recorded this month, so there is no share of it to take.";
+  const notes: Record<SpendBucket, ReactNode> = {
+    fixed: m.hasIncome ? ofIncome(m.floorPct) : none,
+    variable: m.hasIncome ? ofIncome(m.discretionaryPct) : none,
+    invest: !m.hasIncome ? none
+      : m.savingsWithheld ? <WithAmounts text={m.savingsWithheld} />
+        : <>{ofIncome(m.savingsRate)}, <span className={TONE_TEXT[m.savingsBand.tone]}>{m.savingsBand.label.toLowerCase()}</span></>,
+  };
+  const moneyGroups: MoneyGroup[] = [
+    /* IN THE ORDER OF THE CORDS AND THE COLUMNS, not the registry's: fixed, then what was
+       chosen, then what was kept. */
+    ...(["fixed", "variable", "invest"] as const).filter((b) => m[b] !== 0).map((b) => ({
+      key: b, label: BUCKET_LABEL[b], color: BUCKET_COLOR[b], total: m[b], note: notes[b],
+      rows: ranked.filter((r) => r.bucket === b).map((r) => ({ name: r.label, amount: r.amount })),
     })),
-    {
-      key: "surplus", label: BUCKET_LABEL.surplus, note: BUCKET_NOTE.surplus,
-      color: BUCKET_COLOR.surplus, total: leftOverAmount, rows: [],
-    },
+    ...(lo.kind === "known" ? [{
+      key: "surplus", label: BUCKET_LABEL.surplus, color: BUCKET_COLOR.surplus, total: lo.perMonth,
+      note: lo.perMonth < 0 ? "More went out than came in, so it was paid from what you already had."
+        : "Neither spent nor invested.",
+      rows: lo.perMonth > 0 ? [{ name: "No job yet", amount: lo.perMonth }] : [],
+    }] : []),
   ];
+  const [monthName] = period.label.split(" ");
+  const inWindow = around.some((x) => x.month === period.id);
+  const sources = period.income ?? [];
 
   return (
     <Page
-      /* Income is the hero and the surplus is its delta, because the surplus
-         IS the change in position that month — everything else on the screen
-         is a decomposition of the gap between them.
+      /* LEFT OVER IS THE HERO HERE TOO (ADR-0048). The tab opened on net income with the
+         surplus as its delta, and the Overview and the Trend tab on Left over: three pages
+         about one subtraction and two different ends of it in 64px. Income is the first
+         word of the sentence under it.
 
-         THE PERIOD PICKER RIDES IN THE HERO rather than above it. It used to
-         be its own band between the committed card and the figure, so this
-         page put two things ahead of its own number and the number landed at
-         y=430. It is not a separate concern: it says WHICH month the figure
-         describes, which is part of reading the figure. `Hero` takes children
-         for exactly this — docs/concepts/design.md calls it the scope chip, from Range. */
+         THE PERIOD PICKER RIDES WITH THE HERO rather than above it: it says WHICH month
+         the figure describes, which is part of reading the figure. Under it and not beside
+         its label, because the columns have the other two thirds of the row. */
       hero={
-        <Hero
-          label={`Net income · ${period.label}`}
-          value={<Money n={m.netIncome} currency={currency} />}
-          {...(lo.kind === "known"
-            ? { delta: { amount: lo.perMonth, currency, of: lo.perMonth >= 0 ? "left over" : "drawn from reserves" } }
-            : { deltaWithheld: lo.reason })}
-          note={
-            <>
-              <Money n={m.floor} currency={currency} /> contractual · <Money n={m.invest} currency={currency} /> to assets ·{" "}
-              <Money n={m.discretionary} currency={currency} /> discretionary
-            </>
-          }
-        >
+        <div className="flex flex-col items-start gap-5">
+          {lo.kind === "known" ? (
+            <Hero
+              label={`Left over in ${period.label}`}
+              value={<Money n={lo.perMonth} currency={currency} />}
+              note={<>
+                <Money n={m.netIncome} currency={currency} /> came in. You spent{" "}
+                <Money n={m.fixed + m.variable} currency={currency} /> and invested <Money n={m.invest} currency={currency} />.
+              </>}
+            />
+          ) : <Hero label={`Left over in ${period.label}`} withheld={lo.reason} />}
           <PeriodFilter periods={months} value={period.id} closedThrough={closedThrough} onChange={setId} pending={pending} />
-        </Hero>
+        </div>
       }
+      /* THE MONTH AMONG ITS NEIGHBOURS, each column a link to its own month. */
+      asideWide
+      aside={around.length > 1 && (
+        <div className={cn("transition-opacity", pending && "opacity-50")}>
+          <MonthColumns months={around} currency={currency} height={172}
+            selected={inWindow ? period.id : undefined} hrefOf={(id) => `/cashflow?month=${id}`} />
+        </div>
+      )}
       notices={(pace || period.coverageNote || period.netSales || period.ownTransfers) && (
         <>
           {/* THE MONTH IN PROGRESS IS ONE LINE, NOT THE PAGE. On the third, three days of spending
@@ -274,155 +293,49 @@ export function Cashflow({
           {/* MONEY THAT WENT TO OR CAME FROM AN ACCOUNT KHIPU DOES NOT HOLD is neither
               income nor spending, so the surplus and the rate are blind to it. Named
               here, where both are shown; when it is most of the month's income the
-              rate tile below is withheld for it. */}
+              share of it that went to investing is withheld below. */}
           {period.ownTransfers ? (
             <Callout variant="info"><WithAmounts text={`${ownTransfersNote(period.ownTransfers)} ${OWN_TRANSFER_REMEDY}`} /></Callout>
           ) : null}
         </>
       )}
-      stats={<>
-        {/* NO INCOME YET MEANS NO SHARE OF INCOME, and both tiles below are a
-            share of it. There is no band label either, because "Below target" is
-            a judgement that cannot be made from a month that has not been paid.
-
-            THESE HAND-ROLLED THE DASH, and it was the better of the two versions
-            in the app: the note carried a real reason. What it could not do was
-            mark the tile as withheld, so a sweep could not tell it from a figure
-            that had simply gone missing, and nothing made the next author write
-            the reason at all. `Stat`'s withheld state carries both. */}
-        <Stat
-          label="Savings rate"
-          accent={BUCKET_COLOR.invest}
-          {...(!m.savingsWithheld
-            ? {
-              value: pct(m.savingsRate),
-              tone: m.savingsBand.tone === "neg" ? "neg" as const
-                : m.savingsBand.tone === "warn" ? "warn" as const : "pos" as const,
-              note: <>{m.savingsBand.label} · <Money n={m.invest} currency={currency} /> to assets</>,
-            }
-            : {
-              withheld: m.hasIncome
-                ? <><WithAmounts text={m.savingsWithheld ?? ""} /> — <Money n={m.invest} currency={currency} /> still went to assets</>
-                : <>no income recorded this month, so there is no share of it to take
-                  — <Money n={m.invest} currency={currency} /> still went to assets</>,
-            })}
-        />
-        <Stat
-          label="Discretionary"
-          accent={BUCKET_COLOR.variable}
-          {...(m.hasIncome
-            ? {
-              value: pct(m.discretionaryPct),
-              note: <><Money n={m.discretionary} currency={currency} /> — all choice</>,
-            }
-            : {
-              withheld: <>no income recorded this month to measure it against
-                — <Money n={m.discretionary} currency={currency} /> was discretionary</>,
-            })}
-        />
-      </>}
     >
-      {/* ONE CONTAINER, THREE READINGS OF THE SAME MONTH.
-       *
-       * These were a Sankey card, a ranked-bars card, and a <details> table
-       * three screens further down — stacked, so the page was mostly the same
-       * numbers drawn three ways and the reader scrolled past two of them to
-       * find the one they wanted. Worse, the table was collapsed by default,
-       * which is where the exact figures were.
-       *
-       * They answer different questions about identical data — where it went,
-       * how the parts rank, what the numbers actually are — so they are views,
-       * not sections. One card, and a control that says so. */}
+      {/* ONE CONTAINER, THREE READINGS OF THE SAME MONTH. They answer different questions
+          about identical data (how much and of what, what shape, the exact figures), so
+          they are views and not sections: one card, and a control that says so. */}
       <Section
-        title={VIEWS.find((v) => v.key === view)!.title}
+        title={`Where ${monthName} went`}
         description={<>
-          {view === "split" && "What each group of money took, and what was left."}
-          {view === "flow" && "Where every euro came from, and where it ended up."}
-          {view === "ranked" && `All ${ranked.length} lines at full detail, largest first.`}
-          {view === "table" && "Every figure, grouped by bucket."}
+          {/* WHO PAID, named only when there are several: one payer is the total again. */}
+          {sources.length > 1 && (
+            <span data-slot="income-sources" data-record className="mb-1 block">
+              Came in from {sources.map((s, i) => (
+                <Fragment key={s.source}>
+                  {i > 0 && (i === sources.length - 1 ? " and " : ", ")}
+                  {s.source} <span className="font-semibold text-foreground"><Money n={s.amount} currency={currency} /></span>
+                </Fragment>
+              ))}.
+            </span>
+          )}
+          {view === "bars" && "Every bar is on one scale, so rent and coffee can be compared."}
+          {view === "cords" && "Where every euro came from, and where it ended up."}
+          {view === "table" && "Every figure, by group."}
         </>}
         actions={
           <ViewSwitch views={VIEWS} value={view} onChange={setView} label="Cashflow view" />
         }
       >
-        {view === "split" && (
-            <SplitBar columns={columns} cameIn={m.netIncome} sources={period.income ?? []} currency={currency} />
-          )}
-          {view === "flow" && <GroupPicker groups={groups} open={open} onOpen={setOpen} />}
-          {view === "flow" && (
+          {view === "bars" && <GroupBars groups={moneyGroups} currency={currency} />}
+          {view === "cords" && <GroupPicker groups={groups} open={open} onOpen={setOpen} />}
+          {view === "cords" && (
             <Sankey
-              sourceLabel="Net income" sourceTotal={m.netIncome}
+              sourceLabel="Money in" sourceTotal={m.netIncome}
               sources={period.income}
               groups={groups} currency={currency} basis={m.netIncome}
               expanded={open}
             />
           )}
-          {view === "ranked" && (
-            <RankedBars
-              currency={currency}
-              /* KEYED ON `r.label`, WHICH IS WHY IT IS A PATH AND NOT A NAME.
-                 `RankedBars` keys its rows by label, so two Categories that
-                 render under the same string do not merely look alike — React
-                 collapses them into one bar and the second one's money leaves
-                 the chart without a gap where it was. `pathLabel` is what keeps
-                 a `Coffee` under Food apart from a `Coffee` under Travel. */
-              rows={ranked.map((r) => ({
-                label: r.label,
-                amount: r.amount,
-                color: BUCKET_COLOR[r.bucket],
-                meta: `${r.label} · ${BUCKET_LABEL[r.bucket]} — ${money(r.amount, currency)} · ${pct(r.share)} of spend`,
-              }))}
-            />
-          )}
-          {view === "table" && (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-[12.5px]">
-            <thead>
-              <tr className="text-[11.5px] font-medium text-muted-foreground">
-                <th className="border-b border-border px-2.5 py-2 text-left">Category</th>
-                <th className="border-b border-border px-2.5 py-2 text-left">Bucket</th>
-                <th className="border-b border-border px-2.5 py-2 text-right">Amount</th>
-                <th className="border-b border-border px-2.5 py-2 text-right">% spend</th>
-                <th className="border-b border-border px-2.5 py-2 text-right">% net</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SPEND_BUCKETS.map((b) => {
-                const rows = ranked.filter((r) => r.bucket === b);
-                if (!rows.length) return null;
-                const sum = rows.reduce((s, r) => s + r.amount, 0);
-                return (
-                  <Fragment key={b}>
-                    <tr className="bg-surface-2 font-bold">
-                      <td className="border-b border-border px-2.5 py-2">{BUCKET_LABEL[b]}</td>
-                      <td className="border-b border-border px-2.5 py-2" />
-                      <td className="border-b border-border px-2.5 py-2 text-right tnum"><Money n={sum} currency={currency} /></td>
-                      <td className="border-b border-border px-2.5 py-2 text-right tnum">{share(sum, m.spend)}</td>
-                      <td className="border-b border-border px-2.5 py-2 text-right tnum">{share(sum, m.netIncome)}</td>
-                    </tr>
-                    {rows.map((r) => (
-                      <tr key={`${b}-${r.label}`}>
-                        <td className="border-b border-border py-2 pr-2.5 pl-6">{r.label}</td>
-                        <td className="border-b border-border px-2.5 py-2">{BUCKET_LABEL[b]}</td>
-                        <td className="border-b border-border px-2.5 py-2 text-right tnum"><Money n={r.amount} currency={currency} /></td>
-                        <td className="border-b border-border px-2.5 py-2 text-right tnum">{pct(r.share)}</td>
-                        <td className="border-b border-border px-2.5 py-2 text-right tnum">{share(r.amount, m.netIncome)}</td>
-                      </tr>
-                    ))}
-                  </Fragment>
-                );
-              })}
-              <tr className="bg-surface-2 font-bold">
-                <td className="border-b border-border px-2.5 py-2">Total spend</td>
-                <td className="border-b border-border px-2.5 py-2" />
-                <td className="border-b border-border px-2.5 py-2 text-right tnum"><Money n={m.spend} currency={currency} /></td>
-                <td className="border-b border-border px-2.5 py-2 text-right tnum">100.0%</td>
-                <td className="border-b border-border px-2.5 py-2 text-right tnum">{share(m.spend, m.netIncome)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-          )}
+          {view === "table" && <Figures ranked={ranked} spend={m.spend} income={m.netIncome} currency={currency} />}
       </Section>
 
       {/* A `Callout`, not a fifth kind of notice. This was a left-bordered strip
@@ -440,22 +353,24 @@ export function Cashflow({
 
       {budgets.length > 0 && (
         <Section
-          title="Budget vs actual"
-          description="Categories with a stated monthly budget. Over-budget lines are listed first."
+          title={budgetTitle(budgets)}
+          description="Categories with a monthly budget, those over it first. The gap in each bar is the budget."
         >
-          {budgets.map((b) => (
-            <BudgetBar
-              key={b.category} label={b.category} budget={b.monthly}
-              actual={b.actual} currency={currency}
-            />
-          ))}
+          <div className="mt-2 grid gap-x-16 gap-y-5 lg:grid-cols-2">
+            {budgets.map((b) => (
+              <BudgetBar
+                key={b.category} label={b.category} budget={b.monthly}
+                actual={b.actual} currency={currency}
+              />
+            ))}
+          </div>
         </Section>
       )}
 
       {oneOffs.length > 0 && (
         <Section
           title="One-off items"
-          description="Excluded from the monthly figures above — they distort a run-rate."
+          description="Left out of the figures above, because they would distort a run-rate."
         >
           <RankedBars
             currency={currency}
@@ -465,13 +380,66 @@ export function Cashflow({
               .map((o) => ({
                 label: o.label,
                 amount: o.amount,
-                color: "var(--muted-foreground)",
-                meta: o.note ? `${o.label} — ${money(o.amount, currency)} · ${o.note}` : undefined,
+                color: OTHER_COLOR,
+                meta: o.note,
               }))}
           />
         </Section>
       )}
+
+      {/* WHERE THE MONTH CAME FROM, at the foot and in words. It was a notice under the figure,
+          which is where a page says something is wrong, and nothing here is. */}
+      {period.builtFrom && <p data-slot="built-from" className="text-sm text-muted-foreground">{period.builtFrom}</p>}
     </Page>
+  );
+}
+
+/** What the budgets say, counted: the number over, or that none is. */
+function budgetTitle(budgets: Array<{ monthly: number; actual: number }>) {
+  const over = budgets.filter((b) => b.actual > b.monthly).length;
+  return over === 0 ? (budgets.length === 1 ? "The one budget was kept" : `All ${budgets.length} budgets were kept`)
+    : `${over} of ${budgets.length} ${budgets.length === 1 ? "budget" : "budgets"} went over`;
+}
+
+/** Every line of the month, grouped as the bars are, with its share of spending and of income. */
+function Figures({ ranked, spend, income, currency }: {
+  ranked: ReturnType<typeof rankedLines>; spend: number; income: number; currency: string;
+}) {
+  const cell = "py-3 pl-4 text-right whitespace-nowrap tnum";
+  const row = (key: string, name: ReactNode, amount: number, strong = false) => (
+    <tr key={key} className={cn("border-b border-border", strong && "font-semibold")}>
+      <td className={cn("py-3", !strong && "pl-5")}>{name}</td>
+      <td className={cell}><Money n={amount} currency={currency} /></td>
+      <td className={cn(cell, !strong && "text-muted-foreground")}>{share(amount, spend)}</td>
+      <td className={cn(cell, !strong && "text-muted-foreground", "max-sm:hidden")}>{share(amount, income)}</td>
+    </tr>
+  );
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-base">
+        <thead>
+          <tr className="border-b border-border text-sm text-muted-foreground">
+            <th className="py-2 text-left font-medium">Category</th>
+            <th className="py-2 pl-4 text-right font-medium">Amount</th>
+            <th className="py-2 pl-4 text-right font-medium">Of spending</th>
+            <th className="py-2 pl-4 text-right font-medium max-sm:hidden">Of income</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(["fixed", "variable", "invest"] as const).map((b) => {
+            const rows = ranked.filter((r) => r.bucket === b);
+            if (!rows.length) return null;
+            return (
+              <Fragment key={b}>
+                {row(b, BUCKET_LABEL[b], rows.reduce((s, r) => s + r.amount, 0), true)}
+                {rows.map((r) => row(`${b}-${r.label}`, r.label, r.amount))}
+              </Fragment>
+            );
+          })}
+          {row("total", "All that went out", spend, true)}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -493,13 +461,13 @@ function PaceLine({ pace, viewing, currency }: { pace: Pace; viewing: boolean; c
     return (
       <Callout variant="info">
         {pace.label} is still running, day {pace.day} of {pace.daysInMonth}: these figures are
-        part of a month, and the savings rate and discretionary share are not a month&apos;s yet.
+        part of a month, and its shares of income are not a month&apos;s yet.
       </Callout>
     );
   }
   return (
     <Callout variant="info">
-      {pace.label} so far: <Money n={pace.soFar} currency={currency} /> discretionary by day {pace.day}
+      {pace.label} so far: <Money n={pace.soFar} currency={currency} /> of day-to-day spending by day {pace.day}
       {pace.projected !== undefined ? (
         <>
           , on course for <Money n={pace.projected} currency={currency} />
@@ -524,25 +492,25 @@ function GroupPicker(
   { groups, open, onOpen }: { groups: SankeyGroup[]; open: string | undefined; onOpen: (key: string | undefined) => void },
 ) {
   return (
-    <div className="flex flex-col gap-1.5 pt-1">
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px]">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2 text-base">
         {groups.map((g) => {
-          const swatch = <span className="size-2.5 rounded-[2px]" style={{ background: g.color }} />;
+          const swatch = <Swatch color={g.color} />;
           return g.leaves.length === 0 ? (
-            <span key={g.key} className="inline-flex items-center gap-1.5 text-muted-foreground">{swatch}{g.label}</span>
+            <span key={g.key} className="inline-flex items-center gap-2 px-2">{swatch}{g.label}</span>
           ) : (
             <button
               key={g.key} type="button" data-slot="sankey-group" aria-pressed={open === g.key}
               onClick={() => onOpen(open === g.key ? undefined : g.key)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors ${
-                open === g.key ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              className={cn("inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 transition-colors",
+                open === g.key ? "bg-accent font-medium" : "hover:bg-accent")}
             >
               {swatch}{g.label}
             </button>
           );
         })}
       </div>
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-base text-muted-foreground">
         Open a group to see its categories: the {EXPANDED_CATEGORY_CAP} largest, and the rest as Other.
       </p>
     </div>

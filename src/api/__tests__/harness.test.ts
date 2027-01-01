@@ -16,7 +16,7 @@ import { callApi, ConformanceError, type Via } from "./harness";
 const json = (body: unknown, init: ResponseInit = {}, type = "application/json") =>
   new Response(JSON.stringify(body), { status: 200, ...init, headers: { "content-type": type, ...init.headers } });
 
-const good = { name: "Khipu API", version: "0.1.0", links: [{ rel: "self", href: "/api" }] };
+const good = { name: "Khipu API", version: "0.1.0", server_version: "1.0.0", capabilities: [], links: [{ rel: "self", href: "/api" }] };
 
 const via = (respond: () => Response): Via => async () => respond();
 

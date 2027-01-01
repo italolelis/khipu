@@ -33,7 +33,7 @@ import { Section } from "@/components/ui/section";
 --------------------------------------------------------------------------- */
 
 export function NoData({
-  label, unit, children, assist,
+  label, unit, children,
 }: {
   /** The page's name. Becomes the `h1`, because `Hero` renders its label as one. */
   label: string;
@@ -41,13 +41,10 @@ export function NoData({
   unit: string;
   /** What the reader can do about it. Concrete, and never a fixture instruction. */
   children: ReactNode;
-  /** An `Assist`, for a page whose first Goal is what the model would propose. */
-  assist?: ReactNode;
 }) {
   return (
     <Page
       hero={<Hero label={label} value="0" note={`${unit} recorded yet`} />}
-      assist={assist}
     >
       <Section title={`What ${label} needs`}>
         {/* A MARKER, BECAUSE THE BROWSER SUITE HAS TO TELL THE TWO STATES APART.
@@ -59,7 +56,7 @@ export function NoData({
             already navigates by. */}
         <div
           data-slot="no-data"
-          className="flex flex-col gap-2.5 text-[12.5px] leading-relaxed text-muted-foreground"
+          className="flex flex-col gap-2.5 text-base text-muted-foreground"
         >
           {children}
         </div>

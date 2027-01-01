@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
    WHAT A ROUTE HANDS ITS CLIENT COMPONENT (#138). Every field of a prop is
    serialised into the page whether or not the component reads it, so two pages
-   were mostly data nobody rendered.
+   were mostly data nobody rendered. (The second, Tax documents, left with #177.)
 
    ASSERTED ON THE VALUES, NOT THE TYPES: `Pick` on a prop accepts a wider object
    and still sends all of it. The Services are stubbed with exactly such a wider
@@ -22,7 +22,6 @@ const byMonth = [{ year: 2025, months: [], total: 4 }];
 const performance = {
   byMonth, tradesWithheld: "a trade has no rate", points: [{ date: "2025-01-02" }], benchmark: { label: "Index" },
 };
-const pack = { kind: "PACK", year: 2025, documents: [], forms: [{ key: "A" }], country: "XX" };
 
 /* Each stub keeps the rest of its module, which the views' server actions import. */
 const stub = async (path: string, over: object) =>
@@ -30,12 +29,9 @@ const stub = async (path: string, over: object) =>
 
 mock.module("@/lib/auth/current", asExports({ currentScope: async () => ({}) }));
 await stub("@/services/portfolio", { getPortfolioPage: async () => ({ data: {}, performance }) });
-await stub("@/services/tax", { getTaxPack: async () => pack });
 
 const { default: MonthsPage } = await import("@/app/(dashboard)/portfolio/(tabs)/months/page");
 const { Portfolio } = await import("@/views/Portfolio");
-const { TaxReading } = await import("@/components/tax/TaxReading");
-const { TaxDocuments } = await import("@/views/TaxDocuments");
 
 /** The props of the one `type` element in what a server component returned. */
 function propsOf(tree: ReactNode, type: ElementType): Record<string, unknown> {
@@ -52,9 +48,4 @@ function propsOf(tree: ReactNode, type: ElementType): Record<string, unknown> {
 test("PORTFOLIO BY MONTH SENDS THE MATRIX AND THE REASON, NOT THE DAILY SERIES", async () => {
   const props = propsOf(await MonthsPage({ searchParams: Promise.resolve({}) }), Portfolio);
   assert.deepEqual(props.performance, { byMonth, tradesWithheld: "a trade has no rate" });
-});
-
-test("THE TAX DOCUMENTS READING SENDS THE YEAR AND ITS DOCUMENTS, NOT THE PACK", async () => {
-  const props = propsOf(await TaxReading({ year: "2025", reading: "documents" }), TaxDocuments);
-  assert.deepEqual(props.pack, { year: 2025, documents: [] });
 });

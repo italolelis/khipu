@@ -26,7 +26,6 @@ mockNavigation("/transactions");
 
 const { SplitDialog } = await import("@/components/transactions/SplitDialog");
 const { TransactionDrawer } = await import("@/components/transactions/TransactionDrawer");
-const { CostProposals } = await import("@/components/property/CostProposals");
 
 const descWithAmount = "PAYMENT €150.00 SHOP BERLIN";
 
@@ -68,31 +67,4 @@ test("TransactionDrawer: an amount inside the bank description is blurred", () =
   assert.ok(inDescription,
     "€150.00 in the bank description is not inside a <Money> marker — "
     + "use <WithAmounts text={row.description} verbatim />");
-});
-
-test("CostProposals: an amount inside the cost description is blurred", () => {
-  const html = on(
-    <CostProposals
-      propertyId={1}
-      currency="EUR"
-      proposals={[{
-        key: "k1",
-        transactionId: 1, splitId: null,
-        date: "2026-03-10",
-        amount: 3500,
-        currency: "EUR",
-        description: "GRUNDERWERBSTEUER €3.500,00",
-        best: { matched: "grunderwerbsteuer", matchedIn: "description", label: "Transfer tax", localName: "Grunderwerbsteuer", kind: "tax" },
-        alternatives: [],
-      }]}
-      dismissed={[]}
-      onDone={() => {}}
-    />,
-  );
-  const markers = all(html, "money");
-  /* The description is in the first <p> of each proposal row. */
-  const inDescription = markers.some((m) => text(m).includes("3.500,00") || text(m).includes("€3.500"));
-  assert.ok(inDescription,
-    "an amount inside the cost description is not inside a <Money> marker — "
-    + "use <WithAmounts text={p.description || '...'} verbatim />");
 });

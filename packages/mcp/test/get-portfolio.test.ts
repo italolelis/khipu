@@ -90,7 +90,7 @@ test("AN EMPTY PORTFOLIO WITHHOLDS ITS TOTALS RATHER THAN READING ZERO", async (
 });
 
 test("A TOKEN WITHOUT THE PERMISSION GETS AN ERROR NAMING IT", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.goals.read"], tools: unfilteredTools() });
+  const mcp = await startMcp({ permissions: ["khipu.subscriptions.read"], tools: unfilteredTools() });
   try {
     const r = await mcp.callTool("get_portfolio");
     assert.equal(r.isError, true);

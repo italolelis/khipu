@@ -166,6 +166,8 @@ export type CredentialField = {
   placeholder?: string;
   help?: string;
   required: boolean;
+  /** The values it takes, where there is a fixed set. The first is what leaving it empty means. */
+  options?: readonly string[];
 };
 
 /* ------------------------- what adapters return -------------------------- */
@@ -350,10 +352,12 @@ export type SessionSink = { save(state: string): Promise<void> };
 
 /* ------------------------------ the port --------------------------------- */
 
-export interface SourceAdapter {
+/** A file format a Statement can be uploaded in. */
+export type StatementFormat = "csv" | "ofx" | "pdf";
+
+type AdapterBase = {
   id: string;
   name: string;
-  kind: SourceKind;
   /** Institution type, for grouping in the UI. */
   category: "bank" | "broker" | "card" | "pension";
   capabilities: Capabilities;
@@ -366,11 +370,6 @@ export interface SourceAdapter {
   /** A blank file to fill in, for a format Khipu defines itself. A static asset under `public/`. */
   template?: { href: string; fileName: string; label: string };
 
-  /* --- api adapters --- */
-  credentialFields?: CredentialField[];
-  test?(creds: Credentials, session?: SessionSink): Promise<TestResult>;
-  fetch?(creds: Credentials, opts: { since?: string }, session?: SessionSink): Promise<FetchResult>;
-
   /**
    * Would this adapter have flagged the STORED row internal from its own structure?
    * Answered from what a stored row keeps — its description and counterparty, not the
@@ -380,23 +379,51 @@ export interface SourceAdapter {
    * what it can prove to `adapter` and leaves the rest to be re-flagged by the next import.
    */
   flagsInternal?(row: { description: string; counterparty: string | null }): boolean;
+};
 
-  /* --- file adapters (csv / pdf) --- */
+/** An adapter that reads the institution itself, with stored credentials. */
+export type ApiSourceAdapter = AdapterBase & {
+  kind: "api";
+  credentialFields?: CredentialField[];
+  test?(creds: Credentials, session?: SessionSink): Promise<TestResult>;
+  fetch?(creds: Credentials, opts: { since?: string }, session?: SessionSink): Promise<FetchResult>;
+  detect?: never;
+  parse?: never;
+};
+
+/**
+ * An adapter that reads a file the user supplies. `country` and `formats` are
+ * required so that a new adapter cannot compile without saying what an import
+ * screen offers (#196).
+ */
+export type FileSourceAdapter = AdapterBase & {
+  kind: "csv" | "pdf";
+  /**
+   * ISO 3166-1 alpha-2: the country of the institution, or, where it exports
+   * differently per country, the one whose export is read. `null` is a statement
+   * that there is none (Khipu's own template), never "not filled in".
+   */
+  country: string | null;
+  /** Every format `parse` reads. The upload controls' accept list is built from it. */
+  formats: readonly [StatementFormat, ...StatementFormat[]];
   /** Cheap check so an upload can be routed without asking the user. */
   detect?(fileName: string, head: string): boolean;
-  parse?(content: Buffer, fileName: string): Promise<FetchResult>;
-}
+  parse(content: Buffer, fileName: string): Promise<FetchResult>;
+  credentialFields?: never;
+  test?: never;
+  fetch?: never;
+};
+
+export type SourceAdapter = ApiSourceAdapter | FileSourceAdapter;
 
 /** Adapters that can run unattended, given stored credentials. */
 export function isApiAdapter(
   a: SourceAdapter,
-): a is SourceAdapter & Required<Pick<SourceAdapter, "credentialFields" | "test" | "fetch">> {
+): a is ApiSourceAdapter & Required<Pick<ApiSourceAdapter, "credentialFields" | "test" | "fetch">> {
   return a.kind === "api" && !!a.fetch && !!a.test && !!a.credentialFields;
 }
 
 /** Adapters that consume a file the user supplies. */
-export function isFileAdapter(
-  a: SourceAdapter,
-): a is SourceAdapter & Required<Pick<SourceAdapter, "parse">> {
-  return (a.kind === "csv" || a.kind === "pdf") && !!a.parse;
+export function isFileAdapter(a: SourceAdapter): a is FileSourceAdapter {
+  return a.kind === "csv" || a.kind === "pdf";
 }

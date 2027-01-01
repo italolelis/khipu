@@ -112,7 +112,7 @@ export function NewTransactionDialog({
     onClose();
   });
 
-  const field = "w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[12.5px]";
+  const field = "w-full rounded-lg border border-border bg-background px-2 py-1.5 text-base";
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
@@ -121,8 +121,8 @@ export function NewTransactionDialog({
         className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-border bg-popover p-5 shadow-xl"
       >
         <div>
-          <h2 className="text-[15px] font-semibold">Add a transaction</h2>
-          <p className="text-[12.5px] text-muted-foreground">
+          <h2 className="text-base font-semibold">Add a transaction</h2>
+          <p className="text-base text-muted-foreground">
             For money no source will import — cash, a foreign account, a loan between friends.
           </p>
         </div>
@@ -133,7 +133,7 @@ export function NewTransactionDialog({
             <button
               key={label} type="button" onClick={() => { setOut(v); setCategoryId(""); }}
               className={cn(
-                "flex-1 rounded-md px-2 py-1 text-[12.5px] transition-colors",
+                "flex-1 rounded-md px-2 py-1 text-base transition-colors",
                 out === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
               )}
             >
@@ -144,12 +144,12 @@ export function NewTransactionDialog({
 
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1">
-            <span className="text-[11.5px] text-muted-foreground">Date</span>
+            <span className="text-sm text-muted-foreground">Date</span>
             <DateInput value={date} disabled={pending} className={field}
               onChange={(e) => setDate(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               Amount{chosen ? ` (${chosen.currency})` : ""}
             </span>
             <input
@@ -161,7 +161,7 @@ export function NewTransactionDialog({
         </div>
 
         <label className="flex flex-col gap-1">
-          <span className="text-[11.5px] text-muted-foreground">Account</span>
+          <span className="text-sm text-muted-foreground">Account</span>
           {/* GROUPED BY INSTITUTION, because the account name is not enough.
               Four of these are bunq sub-accounts — Main, USD, Emergency Funds,
               Food and Drinks — and a flat list said nothing about which bank
@@ -193,7 +193,7 @@ export function NewTransactionDialog({
 
         {creating && (
           <label className="flex flex-col gap-1">
-            <span className="text-[11.5px] text-muted-foreground">New account name</span>
+            <span className="text-sm text-muted-foreground">New account name</span>
             <input value={newAccount} disabled={pending} placeholder="Wallet" className={field}
               onChange={(e) => setNewAccount(e.target.value)} />
           </label>
@@ -202,26 +202,26 @@ export function NewTransactionDialog({
         {/* Said before saving, not after, because this one is avoidable: the
             "New cash account" option is right there in the same control. */}
         {chosen?.synced && (
-          <p className="text-[11.5px] text-[var(--chart-4)]">
+          <p className="text-sm text-[var(--warn)]">
             {chosen.institution} · {chosen.name} syncs. If this payment later imports from the
             bank you will have it twice — a cash account avoids that.
           </p>
         )}
 
         <label className="flex flex-col gap-1">
-          <span className="text-[11.5px] text-muted-foreground">Description</span>
+          <span className="text-sm text-muted-foreground">Description</span>
           <input value={description} disabled={pending} placeholder="Market, cash" className={field}
             onChange={(e) => setDescription(e.target.value)} />
         </label>
 
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1">
-            <span className="text-[11.5px] text-muted-foreground">Who (optional)</span>
+            <span className="text-sm text-muted-foreground">Who (optional)</span>
             <input value={counterparty} disabled={pending} className={field}
               onChange={(e) => setCounterparty(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[11.5px] text-muted-foreground">Category</span>
+            <span className="text-sm text-muted-foreground">Category</span>
             <CategoryPicker
               value={categoryId} disabled={pending} className={field}
               onChange={setCategoryId} categories={forSign}
@@ -230,7 +230,7 @@ export function NewTransactionDialog({
           </label>
         </div>
 
-        {error && <p className="text-[12px] text-destructive">{error}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
 
         <div className="flex justify-end gap-2 border-t border-border pt-3">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={pending}>Cancel</Button>

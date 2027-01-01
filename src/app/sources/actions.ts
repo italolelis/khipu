@@ -10,7 +10,7 @@ import {
 } from "@/services/sources";
 
 /* ---------------------------------------------------------------------------
-   Settings' and the app bar's way to Sources. A CALLER OF THE SERVICE, NOT THE
+   Settings' and the Sources page's way to Sources. A CALLER OF THE SERVICE, NOT THE
    PLACE THE WORK IS DONE (ADR-0009, khipu-private#248): it resolves the session, calls an
    Operation, revalidates, and turns a refusal into the `{ ok, message }` the
    buttons read. `services/__tests__/import-graph.test.ts` fails if this file

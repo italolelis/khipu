@@ -91,7 +91,7 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
         {loans.length === 0 ? (
           <Empty>No loan recorded against this property.</Empty>
         ) : (
-          <div className="flex flex-col gap-2">
+          <div>
             {loans.map((l) => (
               <ExpandableRow
                 key={l.id}
@@ -104,7 +104,7 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
                     <Badge variant="outline">{METHOD_LABEL[l.method] ?? l.method}</Badge>
                     {l.drawn === 0 && <Badge variant="secondary">not yet drawn</Badge>}
                     {l.fixedUntil && (
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-sm text-muted-foreground">
                         fixed to <Dt iso={l.fixedUntil} />
                       </span>
                     )}
@@ -122,15 +122,15 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
                   l.drawn > 0 && l.drawn !== l.facility
                     ? <>drawn <Money n={l.drawn} currency={l.currency} /></> : null,
                   l.nextPayment
-                    ? <>next <Money n={l.nextPayment.amount} currency={l.currency} /> on {l.nextPayment.date}</>
+                    ? <>next <Money n={l.nextPayment.amount} currency={l.currency} /> on <Dt iso={l.nextPayment.date} /></>
                     : null,
                 ])}
                 trailing={
                   <span className="flex flex-col items-end">
-                    <span className="tnum text-[12.5px] font-medium">
+                    <span className="tnum text-base font-medium">
                       <Money n={l.outstanding} currency={l.currency} />
                     </span>
-                    <span className="text-[10.5px] text-muted-foreground">owed</span>
+                    <span className="text-sm text-muted-foreground">owed</span>
                   </span>
                 }
               >
@@ -139,7 +139,7 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
                   <LoanSchedule loanId={l.id} currency={l.currency} />
 
                   {l.events.length > 0 && (
-                    <ul className="flex flex-col gap-1 text-[12px]">
+                    <ul className="flex flex-col gap-1 text-sm">
                       {l.events.map((e) => (
                         <li key={e.id} className="flex items-baseline justify-between gap-2">
                           <span className="text-muted-foreground">

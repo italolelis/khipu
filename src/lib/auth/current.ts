@@ -3,6 +3,7 @@ import { hasSignInProvider, resolveAuthConfig, type OidcConfig } from "./config"
 import { readOidcSession, OIDC_COOKIE, OIDC_SIGNED_OUT_COOKIE, oidcIdentityKey } from "./oidc";
 import { auth0, authEnabled } from "@/lib/auth0";
 import { signedInAtOf, type SignInProof } from "@/lib/auth/recent-sign-in";
+import { nowSeconds } from "@/lib/clock";
 import { globalScope, scopeFor, type Scope, type UserId } from "@/lib/scope";
 import {
   auth0SessionCreatedAt, resolveOidcSignIn, resolveSignIn, type SignInProfile, type SignInRefusal, type SignInResult,
@@ -286,6 +287,19 @@ export async function currentSignInProof(): Promise<SignInProof> {
   }
   if (!authEnabled) return { auth: "off" };
   return { auth: "on", signedInAt: signedInAtOf(await auth0.getSession()) };
+}
+
+/**
+ * When the web session behind this request was created, by Khipu's own clock: the time
+ * ADR-0040's cutoff compares, which an App Session copies and keeps (ADR-0045). Now, in
+ * single-user mode, which has no session to be older. Null when there is none, or when it
+ * does not say.
+ */
+export async function currentSessionCreatedAt(): Promise<number | null> {
+  const config = resolveAuthConfig();
+  if (config.mode === "oidc") return (await currentOidcSession(config))?.createdAt ?? null;
+  if (!authEnabled) return nowSeconds();
+  return auth0SessionCreatedAt(await auth0.getSession());
 }
 
 /** What the OIDC provider currently says about the signed-in reader (ADR-0018). */

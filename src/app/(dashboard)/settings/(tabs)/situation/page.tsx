@@ -5,13 +5,11 @@ import { expectPanel, getSettings } from "@/services/settings";
 
 export const dynamic = "force-dynamic";
 
-/* Settings → Your situation: three read-first cards (khipu-private#436). The tax packs are handed
-   over as declared data, never modules. */
+/* Settings → Your situation: three read-first cards (khipu-private#436). */
 export default async function SettingsSituationPage() {
-  const { profile, jurisdictions, fieldsByCode, inferredTakeHome } = expectPanel(
+  const { profile, countries, inferredTakeHome } = expectPanel(
     await getSettings(sessionContext(await currentScope()), { panel: "situation" }),
     "situation");
 
-  return <YourSituation profile={profile} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode}
-    inferredTakeHome={inferredTakeHome} />;
+  return <YourSituation profile={profile} countries={countries} inferredTakeHome={inferredTakeHome} />;
 }

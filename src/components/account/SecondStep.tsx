@@ -78,14 +78,14 @@ export function SecondStep({ account }: { account: AccountOverview }) {
   return (
     <div className="flex flex-col gap-2.5 border-t border-border pt-4" data-slot="second-step">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-[12.5px] font-medium">Second step</h3>
+        <h3 className="text-base font-medium">Second step</h3>
         {status.state === "on" && <Badge variant="secondary"><ShieldCheck className="mr-1 size-3" />on</Badge>}
         {status.state === "off" && <Badge variant="outline"><ShieldAlert className="mr-1 size-3" />not set up</Badge>}
         {status.state === "unknown" && <Badge variant="outline"><HelpCircle className="mr-1 size-3" />unknown</Badge>}
       </div>
-      <p className="text-[11.5px] text-muted-foreground">Asked after you sign in with your password.</p>
+      <p className="text-sm text-muted-foreground">Asked after you sign in with your password.</p>
 
-      {status.state === "unknown" && <p className="text-[11.5px] text-muted-foreground">{status.why}</p>}
+      {status.state === "unknown" && <p className="text-sm text-muted-foreground">{status.why}</p>}
 
       {account.factors.length > 0 && (
         <ul className="flex flex-col gap-1.5">
@@ -94,11 +94,11 @@ export function SecondStep({ account }: { account: AccountOverview }) {
             return (
               <li key={f.id} data-record
                 className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2 text-[12.5px]">
+                <span className="flex min-w-0 items-center gap-2 text-base">
                   <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="truncate">{f.name ?? label}</span>
                   {f.lastUsedAt && (
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                    <span className="shrink-0 text-sm text-muted-foreground">
                       last used <Dt iso={f.lastUsedAt.slice(0, 10)} />
                     </span>
                   )}
@@ -128,7 +128,7 @@ export function SecondStep({ account }: { account: AccountOverview }) {
           SMS was cut (466c7af): the tenant offers no SMS, so it argued against an
           option nobody is shown. */}
       {status.state === "on" && real.length === 1 && (
-        <span className="text-[11.5px] text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           With only one, a lost phone leaves the recovery code as your only way back in. Add another.
         </span>
       )}

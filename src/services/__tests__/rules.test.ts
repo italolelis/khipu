@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
-import { acceptRuleProposals } from "@/services/ai";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
 import { rebuildInternalFlags } from "@/services/transactions";
 import {
@@ -341,12 +340,13 @@ async function pair(kind = "checking") {
 const standing = { ...marking, pattern: "standing" };
 const netted = [[true, "rule"], [true, "netting"]];
 
-test("EVERY SWEEP NETS WHAT IT FLAGS: ACCEPTING A PROPOSAL AND THE UPGRADE TOO", async () => {
+test("EVERY SWEEP NETS WHAT IT FLAGS: A NEW RULE AND THE UPGRADE TOO", async () => {
+  /* This sweep was `acceptRuleProposals` until #178 removed it; a Rule written through
+     `createRule` runs the same sweep and is the path every writer has now. */
   const accepted = await pair();
   await accepted.scope.store.rules.create(standing);
-  await acceptRuleProposals(accepted.ctx, {
-    proposals: [{ pattern: "coffee", category: "Coffee", bucket: "variable", reasoning: "unrelated" }],
-  });
+  const coffee = await accepted.scope.store.categories.create({ name: "Coffee", slug: "coffee", bucket: "variable" });
+  await createRule(accepted.ctx, { pattern: "coffee", categoryId: coffee.id, priority: 50, marksInternal: false });
   assert.deepEqual(await accepted.flags(), netted);
 
   const upgraded = await pair();

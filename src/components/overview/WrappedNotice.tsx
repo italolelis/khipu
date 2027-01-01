@@ -1,11 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Gift, X } from "lucide-react";
-import { Section } from "@/components/ui/section";
 import { Button } from "@/components/ui/button";
-import { TONE_TINT } from "@/components/ui/tone";
-import { dismissWrappedNoticeAction } from "@/app/insights/wrapped/actions";
+import { dismissWrappedNoticeAction } from "@/app/account/wrapped/actions";
 
 /* ---------------------------------------------------------------------------
    THE OVERVIEW'S ONE WRAPPED NOTICE (#161, proposal § 12).
@@ -16,8 +13,8 @@ import { dismissWrappedNoticeAction } from "@/app/insights/wrapped/actions";
 
    UNDER THE FIGURES AND OUTSIDE THE LEAD CARD. The owner moved every notice out of
    the score card ("way too verbose"), and the page contract puts nothing above the
-   figure. It is a card of its own, one line, in the cockpit's middle column (see
-   `Overview`), so it costs the 160-word budget about seven words and no figure moves.
+   figure. It is one line of its own under the lead figure's picture, so it costs the
+   160-word budget about seven words and no figure moves.
 
    DISMISS HIDES IT AT ONCE AND WRITES THE DISMISSAL. No refresh: re-rendering the
    whole Overview to take one card away would be the cost AGENTS.md § Performance
@@ -33,22 +30,12 @@ export function WrappedNotice({ year }: { year: number }) {
     void dismissWrappedNoticeAction(year);
   };
   return (
-    <div data-slot="wrapped-notice">
-      <Section
-        title={`Your ${year} is ready to wrap`}
-        icon={Gift} iconTone="pos"
-        className={TONE_TINT.brand}
-        actions={
-          <>
-            <Button asChild size="sm">
-              <Link href={`/insights/wrapped/${year}`}>Open</Link>
-            </Button>
-            <Button size="sm" variant="ghost" onClick={dismiss}>
-              <X className="size-3.5" aria-hidden /> Dismiss
-            </Button>
-          </>
-        }
-      />
+    <div data-slot="wrapped-notice" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg bg-surface-2 px-4 py-3">
+      <h2 className="text-base font-semibold">Your {year} is ready to wrap</h2>
+      <div className="flex gap-2">
+        <Button size="sm" variant="ghost" onClick={dismiss}>Dismiss</Button>
+        <Button asChild size="sm"><Link href={`/account/wrapped/${year}`}>Open</Link></Button>
+      </div>
     </div>
   );
 }

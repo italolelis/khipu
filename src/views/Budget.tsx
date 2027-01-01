@@ -1,7 +1,6 @@
 "use client";
 import { Fragment, startTransition, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { ProposeBudgets } from "@/components/budget/ProposeBudgets";
 import { Callout, Empty, Section } from "@/components/ui/section";
 import { TONE_VAR } from "@/components/ui/tone";
 import { acceptBudgets, saveBudget } from "@/app/categories/budget-actions";
@@ -94,12 +93,11 @@ const without = <T,>(o: Record<string, T>, id: string): Record<string, T> => {
 };
 
 export function Budget({
-  summary, categories, stats, aiConnected, pressure, prefill = [],
+  summary, categories, stats, pressure, prefill = [],
 }: {
   summary: BudgetSummary;
   categories: CategoryRow[];
   stats: CategoryStats[];
-  aiConnected: boolean;
   /** Budgets their own signed commitments already fill. See lib/planning. */
   pressure: BudgetPressure[];
   /** Each Category's 12-month average, or why there is none. Offered, never written. */
@@ -308,8 +306,7 @@ export function Budget({
     <Page
       /* THE ARITHMETIC, and the three numbers it came from. It used to be two
          components deep, inside `settings/BudgetPlan`, which is why this was
-         the only screen whose headline could not be found by reading its view.
-         See components/budget/ProposeBudgets for what stayed behind. */
+         the only screen whose headline could not be found by reading its view. */
       hero={
         <Hero
           label="Unplanned each month"
@@ -480,7 +477,6 @@ export function Budget({
           </Callout>
         )}
       </>}
-      assist={<ProposeBudgets summary={summary} aiConnected={aiConnected} />}
     >
       <Section
         title="Category by category"
@@ -517,7 +513,7 @@ export function Budget({
           <Empty>No categories yet. They appear as transactions are categorised.</Empty>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[12.5px]">
+            <table className="w-full border-collapse text-base">
               {/* ONE HAIRLINE UNDER THE HEAD AND NONE PER CELL. There were four
                   border segments on every one of 25 rows — a hundred drawn lines,
                   which once the card outlines went became the most prominent thing
@@ -525,7 +521,7 @@ export function Budget({
                   only rules left are this one and the divider that opens each
                   top-level group below. */}
               <thead>
-                <tr className="border-b border-border text-[11.5px] font-medium text-muted-foreground">
+                <tr className="border-b border-border text-sm font-medium text-muted-foreground">
                   <th className="px-2.5 pb-2 text-left font-medium">Category</th>
                   {/* Two of the four columns are a line under the name on a phone:
                       see the category cell. */}
@@ -573,12 +569,12 @@ export function Budget({
                          and keyboard, beside two more dashes on the same row
                          that meant other things. A figure that is not there
                          says why ("A figure that is not there says why"). */
-                      <span className="text-[12px]">
+                      <span className="text-sm">
                         {r.months === 0 ? "no spending yet" : `${r.months} month${r.months === 1 ? "" : "s"} so far`}
                       </span>;
                   const quiet = r.months < 3 || gap == null || Math.abs(gap) < 0.5;
                   const verdictTone = quiet || gap == null ? "text-muted-foreground"
-                    : gap > 0 ? "text-[var(--neg-text)]" : "text-[var(--pos)]";
+                    : gap > 0 ? "text-[var(--neg)]" : "text-[var(--pos)]";
                   const verdict = r.months < 3
                     ? "needs 3 months"
                     : gap == null || Math.abs(gap) < 0.5
@@ -625,11 +621,11 @@ export function Budget({
                               So it is labelled there, on about three rows, and
                               nowhere else. */}
                           {r.depth === 0 ? (
-                            <span className="ml-2 text-[11px] whitespace-nowrap text-muted-foreground">
+                            <span className="ml-2 text-sm whitespace-nowrap text-muted-foreground">
                               {bucketLabel(r.bucket)}
                             </span>
                           ) : has && r.cappedFromAbove ? (
-                            <span className="ml-2 text-[11px] whitespace-nowrap text-muted-foreground">sub-limit</span>
+                            <span className="ml-2 text-sm whitespace-nowrap text-muted-foreground">sub-limit</span>
                           ) : null}
                           {/* ---------------------------------------------------
                               THE OTHER TWO COLUMNS, ON A PHONE.
@@ -645,7 +641,7 @@ export function Budget({
                               "2 months so far · needs 3 months" says one thing
                               twice.
                           --------------------------------------------------- */}
-                          <span className="mt-0.5 block text-[12px] tnum text-muted-foreground sm:hidden">
+                          <span className="mt-0.5 block text-sm tnum text-muted-foreground sm:hidden">
                             {/* Each half kept whole, so a narrow row breaks at the dot
                                 and never between a figure and its "over". */}
                             <span className="whitespace-nowrap">{r.months >= 3 ? <>{typical} typical</> : typical}</span>
@@ -690,7 +686,7 @@ export function Budget({
                              thumb target under the 40px floor, and iOS zooms the
                              whole page into any field set under 16px, then leaves
                              it zoomed. */
-                          className={cn("h-10 w-28 py-1 text-[16px] placeholder:text-muted-foreground sm:h-auto sm:text-[12.5px]",
+                          className={cn("h-10 w-28 py-1 text-base placeholder:text-muted-foreground sm:h-auto sm:text-base",
                             isProposed && "border-dashed border-foreground/50")}
                           onValueChange={(v) => setDraft((d) => ({ ...d, [r.id]: v }))}
                           onBlur={() => commit(r)}
@@ -738,10 +734,6 @@ export function Budget({
                             NO BUDGET, NO VERDICT, AND NO MARK. The Budget cell
                             beside it already says "no budget" with its dash, so a
                             third dash on the row restated it.
-
-                            THE RED IS `--neg-text`, not `--neg`: the chart red is
-                            3.9:1 as 12.5px text on the light card, under AA, and
-                            this figure is text (globals.css).
                         ---------------------------------------------------- */}
                         {has && <div className={cn("tnum", verdictTone)}>{verdict}</div>}
                         {gap != null && r.months >= 3 && r.budget! > 0 && (
@@ -789,21 +781,9 @@ export function Budget({
                 stop, and the browser suite navigates by these. */}
             {pages > 1 && (
               /* 40px buttons on a phone; the 20px ones were a thumb's width short. */
-              <div className="flex flex-wrap items-center gap-3 pt-3 text-[11.5px] text-muted-foreground">
-                <button
-                  type="button" aria-label="Previous page" disabled={at === 0}
-                  onClick={() => setPage(at - 1)}
-                  className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40 max-sm:min-h-10 max-sm:px-4"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button" aria-label="Next page" disabled={at >= pages - 1}
-                  onClick={() => setPage(at + 1)}
-                  className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40 max-sm:min-h-10 max-sm:px-4"
-                >
-                  Next
-                </button>
+              <div className="flex flex-wrap items-center gap-3 pt-3 text-sm text-muted-foreground">
+                <Button variant="outline" aria-label="Previous page" disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</Button>
+                <Button variant="outline" aria-label="Next page" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next</Button>
                 {/* IN THE UNIT IT PAGES IN. "1–10 of 31" beside a table drawing
                     thirteen rows would be a figure contradicting its own screen,
                     which is the one thing a count may never do here. */}
@@ -847,7 +827,7 @@ export function Budget({
             the spacer keeps the last rows from sitting under the bar.
         --------------------------------------------------------------- */}
         {proposed > 0 && (<>
-          <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground sm:hidden">
+          <p className="mt-3 text-sm text-muted-foreground sm:hidden">
             {proposedHere < proposed && <>{proposedHere === 0 ? "None" : proposedHere} of the {proposed} on this page. </>}
             Each is a plain 12-month average; Typical month trims unusual months, so the two can differ.
           </p>
@@ -860,7 +840,7 @@ export function Budget({
               "max-sm:shadow-[0_-6px_16px_-8px_rgb(0_0_0/0.25)] sm:sticky sm:bottom-0",
             )}
           >
-            <p id={PROPOSED_NOTE} className="min-w-0 flex-1 basis-80 text-[12.5px] leading-relaxed">
+            <p id={PROPOSED_NOTE} className="min-w-0 flex-1 basis-80 text-base">
               <span className="font-medium">
                 {proposed} proposed {proposed === 1 ? "budget" : "budgets"}
               </span>{" "}
@@ -883,7 +863,7 @@ export function Budget({
             {/* A REFUSED SAVE KEEPS THE PROPOSAL AND SAYS WHY, beside the button
                 that failed. */}
             {prefillFailed && (
-              <p className="flex w-full items-center gap-1.5 text-[12px]">
+              <p className="flex w-full items-center gap-1.5 text-sm">
                 <AlertTriangle aria-hidden className="size-3.5 shrink-0 text-destructive" />
                 {prefillFailed}
               </p>
@@ -901,10 +881,9 @@ export function Budget({
 
           "Look at the amount of things before I even see the budget." Four blocks
           sat between the reader and the table on a route called Budget: the hero,
-          three caveats, the assist, and this commitments section. The first two
-          are fixed by the page contract — a figure leads, and a caveat goes under
-          the figure it qualifies — and the assist is one line plus a promise the
-          design system requires. This section was the only one whose position was
+          three caveats, a model's budget plan (gone since #179), and this
+          commitments section. The first two are fixed by the page contract — a
+          figure leads, and a caveat goes under the figure it qualifies. This section was the only one whose position was
           nobody's decision, and it was above the table purely because it was
           written after the hero and before the table.
 
@@ -936,9 +915,9 @@ export function Budget({
         >
           {pressure.map((p) => (
             <div key={p.categoryId} className="rounded-lg bg-surface-2 px-3.5 py-3">
-              <div className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+              <div className="flex flex-wrap items-baseline gap-x-2 text-base">
                 <span className="font-medium">{p.name}</span>
-                <span className={cn("tnum", p.over > 0 && "text-[var(--neg-text)]")}>
+                <span className={cn("tnum", p.over > 0 && "text-[var(--neg)]")}>
                   <Money n={p.committed} currency={cur} /> a month of recurring charges filed here, against a <Money n={p.budget} currency={cur} /> budget
                 </span>
                 <span className="ml-auto tnum font-medium">
@@ -947,7 +926,7 @@ export function Budget({
                     : `${Math.round(p.share * 100)}% used`}
                 </span>
               </div>
-              <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {p.over > 0
                   ? "No month can come in under this budget without cancelling one of them."
                   : "Almost nothing is left in it for anything that is not one of these recurring charges."}
@@ -987,7 +966,7 @@ function CellState({ id, state, onUndo, onRevert }: {
     /* AS WIDE AS THE BOX ABOVE IT, AND IT WRAPS. "Budget removed. Undo" is wider
        than the 112px input, so the line used to widen the whole column and shift
        every row's figures sideways for four seconds. */
-    <p id={id} className="mt-1 ml-auto flex w-28 flex-wrap items-center justify-end gap-x-1 text-right text-[12px] text-muted-foreground">
+    <p id={id} className="mt-1 ml-auto flex w-28 flex-wrap items-center justify-end gap-x-1 text-right text-sm text-muted-foreground">
       {(state.kind === "invalid" || state.kind === "failed") && (
         <AlertTriangle aria-hidden className="size-3.5 shrink-0 text-destructive" />
       )}

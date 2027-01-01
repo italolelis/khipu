@@ -149,7 +149,7 @@ test("a fractional cliff prints the Unit count the Grant page prints, to two pla
 const priced = (on: string, over: Partial<Assumption> = {}): Assumption =>
   ({ ...ROUND, on, ...over });
 
-test("a price over 12 months old is one low finding naming its date and source", () => {
+test("a price past the default 365 days is one low finding naming its date and source", () => {
   const g = grant();
   const [s, ...rest] = read([g], priced("2025-06-01", { source: "secondary" }));
 
@@ -172,9 +172,25 @@ test("each source is named in the reader's words", () => {
   assert.match(word("estimate"), /estimate/i);
 });
 
-test("a price exactly 12 months old is still current; a day over is stale", () => {
+test("a price exactly 365 days old is still current; a day over is stale", () => {
   assert.deepEqual(read([grant()], priced("2025-08-21")), []);
   assert.equal(read([grant()], priced("2025-08-20")).length, 1);
+});
+
+test("the reader's price age governs the finding, as it governs the Grant page", () => {
+  // 2026-05-01 is 112 days before ASOF: current at the default, stale at 90 days.
+  const price = priced("2026-05-01");
+  assert.deepEqual(read([grant()], price), [], "silent under the 365-day default");
+  const [s, ...rest] = equitySignals([grant()], [employer(price)], ASOF, 90);
+  assert.equal(rest.length, 0);
+  assert.equal(s!.severity, "low");
+  assert.match(s!.title, /3 months old/);
+  assert.match(s!.detail, /older than the 90 days/);
+  assert.ok(s!.basedOn.includes("older than 90 days"));
+  noMoney(s!);
+  // Exactly the limit is still current, matching `stalenessOf`.
+  assert.deepEqual(equitySignals([grant()], [employer(priced("2026-05-23"))], ASOF, 90), []);
+  assert.equal(equitySignals([grant()], [employer(priced("2026-05-22"))], ASOF, 90).length, 1);
 });
 
 test("a recent price is silent", () => {

@@ -23,22 +23,16 @@ export function describeJob(job: Pick<Job, "kind" | "target">): JobLabel {
       about: "Shares and funds from Yahoo Finance, coins from Binance, exchange rates from the ECB",
     };
   }
-  if (job.kind === "property-valuation") {
-    return { label: "Property valuation lookup", about: "A model searches for published evidence of what the property is worth; nothing is saved" };
-  }
-  /* THE THREE AI SUGGESTIONS (khipu-private#250): the feed names what was asked, never the kind. */
+  /* THE OLD AI JOBS (khipu-private#250). Khipu calls no model since #180 (ADR-0043), so
+     no new row of these kinds is written; one left in the feed from before keeps its name
+     rather than printing the raw kind, and says it is from then. */
   const AI_LABELS: Record<string, string> = {
     "ai-rules": "Rule suggestions", "ai-categories": "Category suggestions", "ai-structure": "Structure suggestions", "ai-goals": "Goal suggestions",
-    "ai-budgets": "Budget plan", "ai-sort": "Rules held for review",
+    "ai-sort": "Rules held for review",
   };
   if (AI_LABELS[job.kind]) {
-    return { label: AI_LABELS[job.kind]!, about: "Merchant names only go to the model; nothing is written until you accept" };
+    return { label: AI_LABELS[job.kind]!, about: "From before Khipu stopped calling a model" };
   }
-  /* EMPLOYER EQUITY (khipu-private#256). It names where the company's name goes. */
-  const EQUITY_LABELS: Record<string, { label: string; about: string }> = {
-    "equity-news": { label: "Financing news", about: "The company's name goes to the model and its search backend" },
-  };
-  if (EQUITY_LABELS[job.kind]) return EQUITY_LABELS[job.kind]!;
   /* `institutionLabel`, so a bank read through the Aggregator is named from its key
      rather than printed as `enablebanking:DE:…` (#82). */
   if (job.kind === "sync" && job.target) return { label: institutionLabel(job.target) };

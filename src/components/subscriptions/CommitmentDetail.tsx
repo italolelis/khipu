@@ -24,7 +24,7 @@ export function CommitmentDetail({ s, todayIso }: { s: Subscription; todayIso: s
     <>
       {/* THE EVIDENCE, on the row that makes a claim. */}
       {s.observed ? (
-        <div className="grid gap-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-[12px] sm:grid-cols-2">
+        <div className="grid gap-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm sm:grid-cols-2">
           <span>
             <span className="text-muted-foreground">Charges attached </span>
             <span className="tnum font-medium">{s.observed.charges}</span>
@@ -63,7 +63,7 @@ export function CommitmentDetail({ s, todayIso }: { s: Subscription; todayIso: s
 
       {/* The price history, as steps. */}
       {s.observed && rose && (
-        <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-[12px]">
+        <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm">
           <span className="text-muted-foreground">Price history </span>
           <span className="tnum">
             <Money n={rose.from} currency={s.currency} decimals /> →{" "}

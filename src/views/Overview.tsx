@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { navItem } from "@/lib/navigation";
 import { Page } from "@/components/ui/page";
@@ -8,20 +9,16 @@ import { GettingStarted } from "@/components/overview/GettingStarted";
 import type { Onboarding } from "@/lib/onboarding";
 import { Attention, MonthSoFar } from "@/components/overview/Cockpit";
 import { ScoreAside } from "@/components/overview/Health";
-import { leftOverHero, moneyFlowTiles } from "@/components/overview/MoneyFlow";
+import { leftOverHero, MoneyFlowCords } from "@/components/overview/MoneyFlow";
 import { Owned } from "@/components/overview/Owned";
 import { Timeframe } from "@/components/overview/Timeframe";
 import { Greeting } from "@/components/overview/Greeting";
-import { IncomeStreams } from "@/components/overview/IncomeStreams";
 import { WrappedNotice } from "@/components/overview/WrappedNotice";
-import { choiceQuery, phraseOf, spanOf, type PeriodChoice } from "@/lib/overview-period";
+import { choiceQuery, spanOf, type PeriodChoice } from "@/lib/overview-period";
 import type { MoneyFlowWindow } from "@/lib/overview-period";
 import { Section } from "@/components/ui/section";
-import { Money } from "@/components/ui/money";
-import { MonthlyFlow } from "@/components/charts/MonthlyFlow";
-import { RankedBars } from "@/components/charts/RankedBars";
-import { CommitmentTimeline } from "@/components/charts/CommitmentTimeline";
-import { COMMITMENT_SCOPES } from "@/lib/planning/ladder";
+import { MonthColumns } from "@/components/charts/MonthColumns";
+import { monthsHeadline } from "@/components/charts/month-columns-model";
 import { cn } from "@/lib/utils";
 import type { Overview as OverviewData } from "@/lib/signals";
 
@@ -30,44 +27,33 @@ import type { Overview as OverviewData } from "@/lib/signals";
 
    THE PAGE OPENS ON LEFT OVER (#105, ADR-0039): money in, less spent, less
    invested, over the closed months the timeframe names, a typical month of them.
-   It is the money that was given no job, and the three terms it is made of are the
-   stat row under it, so a reader checks the subtraction by reading across. The
-   financial health score sits beside it rather than above it, and a greeting
-   that names the window and carries the picker comes first. Every figure is over
+   It is the money that was given no job, and the cords under it draw the
+   subtraction. The financial health score sits beside it. Every figure is over
    CLOSED months (`lib/baseline.ts`), because the version before measured the month
    still running. `Left over` is `lib/selectors.ts`'s one function, the same the
-   Cashflow Sankey reads.
+   Cashflow page reads.
 
-   ONE TIMEFRAME, AND EVERY LOOK-BACK CARD READS IT: the lead figure and its terms,
-   where the money comes from, the month by month chart and where day-to-day money
-   went. There is no switch of its own on any of them. The income card used to
-   carry three windows behind a switch and, under it, an equation row restating
-   the card in a third shape, so a reader could not say which period a figure
-   covered; both are gone. What looks ahead or at now — the score, what needs you,
-   the month in flight, what you own, what is committed ahead — stays put. A pick
-   asks the server for that one window (`/internal/overview/flow`), never the whole
-   overview, and the income card rides the same answer.
+   FIVE QUESTIONS, IN THE ORDER A READER HAS THEM (ADR-0048), each a heading that is the
+   answer and one picture that shows it:
 
-   THE TOP WAS FIRST RE-LAID AFTER MYCFO'S DASHBOARD (October 2026), and again for
-   Register (#105). docs/concepts/design.md § The overview's top has the account of
-   both and the reasons.
+     What is left over, and where did the rest go?    the figure and the cords
+     What should I do?                                ranked by what it is worth a year
+     How is this month going?                         a line against a typical month
+     What am I worth?                                 two bars of one length
+     Is that a trend or a bad month?                  a column for each closed month
 
-   Three constraints shaped it.
+   Two lists and a timeline left this page. Where the income comes from and where the
+   day-to-day part goes are on Cashflow's Trend tab, which reads the same months; the
+   commitments are what Subscriptions opens on and what Cashflow's Committed tab adds the
+   rest to. AN OVERVIEW THAT REPEATS EVERY TAB IS A TABLE OF CONTENTS.
 
-   AN OVERVIEW THAT REPEATS EVERY TAB IS A TABLE OF CONTENTS. So no gauge
-   repeats the hero, and the chart and composition below are the two that
-   explain it. The page grew no section to become a cockpit.
+   ONE TIMEFRAME, AND EVERY LOOK-BACK CARD READS IT: the lead figure, its cords and the
+   months. There is no switch of its own on any of them. What looks at now — the score, what is worth doing, the
+   month in flight, what you own — stays put. A pick asks the server for that one window
+   (`/internal/overview/flow`), never the whole overview.
 
-   AND IT MUST BE NO SLOWER. The gauges read data the page already loaded; the
-   only new read is the connection list, memoised with the findings that share
-   it.
-
-   AND IT MUST NOT REPEAT ITSELF EITHER. The first version printed the model's
-   plan and then printed the same findings again underneath as full cards:
-   "Move EUR 50,000 of idle cash" as action two, then "Cash earning nothing" as
-   its own panel. Findings already covered by the plan now collapse to a single
-   line acknowledging they are handled. Saying a thing twice makes the reader
-   trust it less, not more.
+   docs/concepts/design.md § The overview's top has the account of the arrangements before
+   this one and why each went.
 --------------------------------------------------------------------------- */
 
 
@@ -173,107 +159,54 @@ export function Overview({
     );
   }
 
-  /* THE MONTH IN FLIGHT HAS NO CARD WHILE A BANK IS BROKEN (`MonthSoFar` draws
-     nothing then), so the row of three would leave a hole in its middle; it is a
-     row of two instead. */
-  const monthCard = !!data.soFar && !data.soFar.incompleteBecause;
-  const middle = monthCard || wrappedNotice != null;
   const over = "ids" in chosen ? chosen.span : undefined;
   const span = "withheld" in chosen ? chosen : { year: view.year };
+  const dim = cn("transition-opacity", pending && "opacity-50");
+  const link = "text-base underline decoration-border underline-offset-4 hover:decoration-foreground";
 
   return (
     <Page
-      /* LEFT OVER IS THE HEADLINE, THE SCORE BESIDE IT — #105. The hero slot holds
-         both, so the page's one `h1` and its one `hero-value` are Left over and the
-         score is a second reading in the same card, not a second headline. Its three
-         terms are the stat row under them. */
-      hero={
-        /* THE ASIDE IS 25rem AND WAS 22rem (#113 review). At 22rem the ring (140px) and the
-           score's words (220px minimum) cannot sit side by side, so they stacked, the aside
-           stood 340px tall beside a 100px figure, and the card was 485px with a void under
-           Left over: the page measured 2.56 screens against its 2.5 budget on the strength of
-           that void. At 25rem they sit in a row and the card is about 170px shorter. */
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-start lg:gap-10">
-          {leftOverHero(span, data.savingsTarget, c, { over, pending })}
-          <ScoreAside data={data} />
-        </div>
-      }
-      /* THE GREETING, AND THE TIMEFRAME BESIDE IT, above the card — the owner's
-         MyCFO header, allowed on this route only (`GREETING_ROUTES`). The card
-         below carries no verdict sentence and no sync notice: both are in the
-         list of what needs you, where the owner found them readable. */
+      hero={leftOverHero(span, data.savingsTarget, c, { over, pending })}
+      /* THE SCORE BESIDE IT — #105. The page's one `h1` and its one `hero-value` are Left
+         over, and the score is a second reading beside them, not a second headline. */
+      aside={<ScoreAside data={data} sameWindow={flow.scoreWindow} />}
+      /* THE GREETING, AND THE TIMEFRAME BESIDE IT, allowed above the figure on this route
+         only (`GREETING_ROUTES`). */
       greeting={
-        <Greeting name={data.greetName} over={phraseOf(choice)}
+        <Greeting name={data.greetName}
           aside={failed ? "That timeframe did not load; these figures are still the one before."
             : "ids" in chosen && chosen.open.length > 0 ? `${spanOf(chosen.open)} has not closed yet.` : undefined}>
           <Timeframe choice={choice} resolved={chosen} presets={flow.presets} closed={flow.closed}
             pending={pending} onChange={choose} />
         </Greeting>
       }
-      /* THE THREE TERMS OF THE LEAD FIGURE, over the window the greeting names. */
-      stats={moneyFlowTiles(span, data.savingsTarget, c, { pending })}
+      /* WHERE THE REST WENT, over the window the greeting names. */
+      figure={<MoneyFlowCords span={span} investTarget={data.savingsTarget} currency={c} pending={pending} />}
     >
-      {/* WHAT NEEDS YOU, THE MONTH IN FLIGHT AND WHAT YOU OWN, in one row under the
-          lead figure: three things about now, none of which follows the timeframe.
-          What needs you is first and widest, because it is the list a reader acts
-          on. */}
-      <div data-slot="cockpit" className={cn("grid items-start gap-5", middle ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+      {wrappedNotice != null && <WrappedNotice year={wrappedNotice} />}
+
+      {/* TWO THINGS ABOUT NOW, neither of which follows the timeframe. What is worth doing is
+          first, because it is the list a reader acts on. The month in flight draws nothing
+          while a bank is broken, and the list then has the row to itself. */}
+      <div data-slot="cockpit" className="grid items-start gap-x-16 gap-y-10 sm:gap-y-16 lg:grid-flow-col lg:auto-cols-fr">
         <Attention data={data} />
-        {/* THE WRAPPED NOTICE (#161) SITS UNDER THE MONTH IN FLIGHT, in the column
-            the two taller cards beside it leave empty. As a row of its own it made
-            the page 2.54 screens tall on the demo household against a 2.5 ceiling;
-            here it costs a wide screen no height at all. */}
-        {middle && (
-          <div className="flex min-w-0 flex-col gap-5">
-            <MonthSoFar data={data} />
-            {wrappedNotice != null && <WrappedNotice year={wrappedNotice} />}
+        <MonthSoFar data={data} />
+      </div>
+
+      <Owned data={data} />
+
+      <Section
+        title={"ids" in chosen && view.flow.length > 1 ? monthsHeadline(view.flow) : "Month by month"}
+        description={"withheld" in chosen ? `${chosen.withheld}.`
+          : view.flow.length < 2 ? "One closed month, and it is the one drawn above. Pick a longer timeframe to compare it."
+            : "Each column is what came in, split by where it went. Closed months only."}
+        actions={<Link href="/cashflow/trend" className={link}>Trend</Link>}>
+        {view.flow.length > 1 && (
+          <div aria-busy={pending || undefined} className={cn("mt-2", dim)}>
+            <MonthColumns months={view.flow} currency={c} />
           </div>
         )}
-        <Owned data={data} />
-      </div>
-
-      {/* THE MONTH BY MONTH CHART, over the timeframe: whether the lead figure is
-          a trend or a bad month. */}
-      <Section title="Month by month"
-        badges={<span className="text-[12px] text-muted-foreground">
-          {"ids" in chosen ? `${chosen.span} · closed months` : "no closed month in this window"}
-        </span>}>
-        <div aria-busy={pending || undefined} className={cn("transition-opacity", pending && "opacity-50")}>
-          {"ids" in chosen
-            ? <MonthlyFlow months={view.flow} currency={c} />
-            : <p className="text-[12.5px] text-muted-foreground">{"withheld" in chosen && chosen.withheld}.</p>}
-        </div>
       </Section>
-
-      {/* WHERE THE MONEY COMES FROM, over the same timeframe (khipu-private#420,
-          #105): no window of its own, and no equation under it. */}
-      <IncomeStreams view={flow.income} currency={c} pending={pending} />
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Where day-to-day money goes"
-          badges={"ids" in chosen && view.year.months > 0 && <span className="text-[12px] text-muted-foreground">
-            <Money n={view.year.variable / view.year.months} currency={c} /> a month · {chosen.span}
-          </span>}>
-          <div aria-busy={pending || undefined} className={cn("transition-opacity", pending && "opacity-50")}>
-            {view.dayToDay.length
-              ? <RankedBars currency={c} rows={view.dayToDay.map((x) => ({ label: x.label, amount: x.amount, color: "var(--chart-3)" }))} />
-              : <p className="text-[12.5px] text-muted-foreground">
-                  {"withheld" in chosen ? `${chosen.withheld}.` : "No day-to-day spending in a closed month of this window."}
-                </p>}
-          </div>
-        </Section>
-        {/* THE TITLE NAMES ITS SCOPE (#118). "Already committed" was this section's whole name and it
-            meant subscriptions, memberships and insurance only; the Committed tab on Cashflow adds
-            the rest and says which is which. */}
-        <Section title={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}, next twelve months`}
-          badges={<span className="text-[12px] text-muted-foreground">
-            <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} />
-            {data.committedLeftOut > 0 && ` · ${data.committedLeftOut} more with no exchange rate, not counted`}
-            {" · "}the diamonds are notice deadlines
-          </span>}>
-          <CommitmentTimeline months={data.committed} pins={data.pins} currency={c} />
-        </Section>
-      </div>
 
       {/* ONBOARDING IS A SECTION, NOT A PREFACE. It opened the page — 90px of
           "Getting set up" above the reader's own figures, on every visit, for

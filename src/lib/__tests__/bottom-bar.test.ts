@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  ACCOUNT_SECTION, AVATAR_MENU, BOTTOM_BAR, BOTTOM_BAR_MAX, INSIGHTS, NAV_GROUPS, NAV_ITEMS,
+  ACCOUNT_SECTION, AVATAR_MENU, BOTTOM_BAR, BOTTOM_BAR_MAX, NAV_GROUPS, NAV_ITEMS,
   OVERVIEW, RAIL_COUNT_SLOTS, SETTINGS_SECTION, SOURCES, sourcesStatus,
 } from "@/lib/navigation";
 
@@ -26,12 +26,13 @@ const taps = (href: string): number | undefined => {
   return undefined;
 };
 
-test("THE BAR IS OVERVIEW, THEN THE GROUPS IN THE SIDEBAR'S ORDER, THEN INSIGHTS", () => {
+test("THE BAR IS OVERVIEW, THEN THE GROUPS IN THE SIDEBAR'S ORDER", () => {
+  /* Insights closed it until #174 removed the page. */
   assert.deepEqual(
     BOTTOM_BAR.map((e) => (e.kind === "link" ? e.item.key : e.group.key)),
-    [OVERVIEW.key, ...NAV_GROUPS.map((g) => g.key), INSIGHTS.key],
+    [OVERVIEW.key, ...NAV_GROUPS.map((g) => g.key)],
   );
-  assert.deepEqual(BOTTOM_BAR.map((e) => e.kind), ["link", ...NAV_GROUPS.map(() => "group"), "link"]);
+  assert.deepEqual(BOTTOM_BAR.map((e) => e.kind), ["link", ...NAV_GROUPS.map(() => "group")]);
 });
 
 test("IT HOLDS FIVE AT MOST: a sixth group is a decision about the groups, not a smaller font", () => {
@@ -61,7 +62,7 @@ test("EVERY GROUP HAS ITS OWN MARK: a button with no icon is a word on its own i
 
 test("THE SOURCES LINK SAYS 'Data current' AT ZERO STALE, AND HOW MANY OTHERWISE", () => {
   assert.deepEqual(sourcesStatus({ review: 3, stale: 0 }), { text: "Data current", tone: "muted" });
-  assert.deepEqual(sourcesStatus({ review: 0, stale: 2 }), { text: "2 stale", tone: "warn" });
+  assert.deepEqual(sourcesStatus({ review: 0, stale: 2 }), { text: "2 out of date", tone: "warn", short: "2 old" });
 });
 
 test("IT SAYS THE SAME WORDS AS THE SIDEBAR'S COUNT, from the same slot", () => {
@@ -70,6 +71,6 @@ test("IT SAYS THE SAME WORDS AS THE SIDEBAR'S COUNT, from the same slot", () => 
 
 test("A COUNT THE FRAME DID NOT LOAD IS NEVER 'CURRENT'", () => {
   const s = sourcesStatus({ review: 0 });
-  assert.equal(s.text, "Sources");
+  assert.equal(s.text, "Accounts");
   assert.notEqual(s.text, "Data current");
 });

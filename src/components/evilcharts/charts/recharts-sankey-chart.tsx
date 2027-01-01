@@ -415,20 +415,20 @@ const SankeyNode = ({ x, y, width, height, payload, nodeConfig }: SankeyNodeRend
             y={nodeIcon ? labelY - 4 : labelY}
             textAnchor="middle"
             dominantBaseline="middle"
-            className="fill-foreground text-[10px] font-medium transition-opacity duration-200 dark:fill-white"
+            className="fill-foreground text-sm font-medium transition-opacity duration-200 dark:fill-white"
             opacity={dimmed ? 0.3 : 1}
             style={{ pointerEvents: "none" }}
           >
             {configLabel}
           </text>
-          {/* KHIPU: node values are amounts, so they are set in the display face and not the mono (ADR-0039); the two outside-label variants below follow. */}
+          {/* KHIPU: node values are amounts, so they are set in the page's face and not the mono (ADR-0048); the two outside-label variants below follow. */}
           {showValues && (
             <text
               x={labelX}
               y={valueY}
               textAnchor="middle"
               dominantBaseline="middle"
-              className="fill-foreground/60 font-display text-xs font-semibold tabular-nums transition-opacity duration-200 dark:fill-white"
+              className="fill-foreground/60 text-sm font-semibold tabular-nums transition-opacity duration-200 dark:fill-white"
               opacity={dimmed ? 0.3 : 0.6}
               style={{ pointerEvents: "none" }}
             >
@@ -444,12 +444,12 @@ const SankeyNode = ({ x, y, width, height, payload, nodeConfig }: SankeyNodeRend
             y={outsideLabelY - (showValues && !label?.inline ? 8 : 0)}
             textAnchor="start"
             dominantBaseline="middle"
-            className="fill-foreground text-xs"
+            className="fill-foreground text-sm"
             style={{ pointerEvents: "none" }}
           >
             {configLabel}
             {showValues && label?.inline && (
-              <tspan dx={6} opacity={0.55} className="font-display tabular-nums">
+              <tspan dx={6} opacity={0.55} className="tabular-nums">
                 {valueFormatter(nodeValue)}
               </tspan>
             )}
@@ -461,7 +461,7 @@ const SankeyNode = ({ x, y, width, height, payload, nodeConfig }: SankeyNodeRend
               textAnchor="start"
               dominantBaseline="middle"
               opacity={0.5}
-              className="fill-foreground font-display text-xs tabular-nums dark:fill-white"
+              className="fill-foreground text-sm tabular-nums dark:fill-white"
               style={{ pointerEvents: "none" }}
             >
               {valueFormatter(nodeValue)}

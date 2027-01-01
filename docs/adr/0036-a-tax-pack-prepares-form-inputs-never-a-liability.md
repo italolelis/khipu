@@ -2,7 +2,8 @@
 
 Date: 2026-12-06
 
-Status: Accepted. Settled in a grilling session before any code, over what Khipu
+Status: Superseded by [ADR-0044](0044-core-is-the-money-record-and-tax-goals-and-insurance-leave-it.md): Tax leaves core. Previously: Accepted. Settled
+in a grilling session before any code, over what Khipu
 should do for a reader at tax time.
 
 ## Context

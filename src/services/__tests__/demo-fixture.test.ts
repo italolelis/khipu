@@ -12,7 +12,6 @@ import { getHoldings, getDividends, getPortfolioPage, type PortfolioReading } fr
 import { getNetWorth } from "@/services/net-worth";
 import { getPropertiesPage } from "@/services/property";
 import { getEmployers, getEquitySummary } from "@/services/equity";
-import { getGoals, getRetirement } from "@/services/goals";
 import { getProfile, getFirstRun } from "@/services/profile";
 import { listRules } from "@/services/rules";
 import { loadDemo } from "../../../scripts/demo/load";
@@ -22,8 +21,8 @@ import { loadDemo } from "../../../scripts/demo/load";
 
    `npm run seed:demo` exists so a fresh machine opens onto every screen with
    something on it. What can go wrong without anyone noticing is a screen that
-   is EMPTY — a refused Operation swallowed, a category the rules never reach, a
-   pension that cannot be projected — while the command still prints "done". So
+   is EMPTY — a refused Operation swallowed, a category the rules never reach —
+   while the command still prints "done". So
    this loads the fixture into a fresh scope on the throwaway store and asks each
    feature's read whether it has a reading, not whether the loader returned.
 
@@ -31,8 +30,7 @@ import { loadDemo } from "../../../scripts/demo/load";
    moves the history, and the demo's own arithmetic is the app's to do. What is
    asserted is that each surface has the thing that makes it worth opening.
 
-   No network: prices, logos and models stay unreached, which is why the
-   retirement projection is asked for its provision rather than its pot.
+   No network: prices, logos and models stay unreached.
 --------------------------------------------------------------------------- */
 
 /* THE REAL CLOCK, unlike the generator's test: the app decides which months are
@@ -105,15 +103,17 @@ test("the portfolio holds ETFs, a stock, a coin and gold; pays dividends; and ha
 test("EACH PORTFOLIO TAB READS ONLY WHAT IT DRAWS (ADR-0030)", async () => {
   /* The tab's server time is what it computes. Asserted as absence: a field that
      is undefined was never built, which is the only way a test can see that the
-     331ms performance walk was not paid to draw Allocation. `holdingPeriod` is the
+     331ms performance walk was not paid to draw Holdings. `holdingPeriod` is the
      jurisdiction rule, present or absent by residence, so it is not counted. */
-  const reads = async (reading: PortfolioReading) => {
+  const reads = async (reading: PortfolioReading | "curve") => {
     const p = await getPortfolioPage(ctx, { reading, params: {} });
     return Object.keys(p).filter((k) => k !== "data" && k !== "holdingPeriod" && p[k as keyof typeof p] !== undefined).sort();
   };
-  for (const r of ["allocation", "positions", "today"] as const) {
+  for (const r of ["holdings", "today"] as const) {
     assert.deepEqual(await reads(r), [], `${r} computed more than the holdings`);
   }
+  /* The line under Holdings' figure is its own read, so the tab is not held up by the walk. */
+  assert.deepEqual(await reads("curve"), ["curve"]);
   assert.deepEqual(await reads("returns"), ["performance"]);
   assert.deepEqual(await reads("months"), ["performance"]);
   assert.deepEqual(await reads("income"), ["dividends"]);
@@ -144,12 +144,9 @@ test("equity: a current employer with a price, and a former one with a payout", 
   assert.ok((s.total ?? 0) > 0);
 });
 
-test("goals are funded by accounts, and retirement has a state pension and a private one", async () => {
-  const g = await getGoals(ctx);
-  assert.equal(g.plan.goals.length, 3);
-  assert.ok(g.plan.goals.every((x) => x.fundedBy.length > 0), "every goal names its accounts");
-  const r = await getRetirement(ctx);
-  assert.ok(r.provision.items.some((i) => i.basis === "reported"), "the Riester contract");
-  assert.ok(r.provision.items.some((i) => i.basis !== "reported"), "the bAV funds");
-  assert.ok(r.stateIncome.perYear > 0);
+test("pensions: the Riester contract is recorded, and the bAV funds are held as an account", async () => {
+  const pensions = await ctx.scope.store.pensions.list();
+  assert.ok(pensions.some((p) => /riester/i.test(p.kind ?? "")), "the Riester contract");
+  const accounts = await ctx.scope.store.accounts.list();
+  assert.ok(accounts.some((a) => a.kind === "pension"), "the bAV funds");
 });

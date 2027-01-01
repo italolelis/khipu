@@ -141,16 +141,16 @@ function Card({ name, website, figure, note, href, selected, settled = false }: 
             className={settled ? "grayscale" : undefined}
           />
         )}
-        <span className="truncate text-[12.5px] font-medium" title={name}>{name}</span>
+        <span className="truncate text-base font-medium" title={name}>{name}</span>
       </span>
       {figure === null ? (
         /* A FIGURE THAT IS NOT THERE SAYS WHY, and the reason takes the figure's
            place rather than sitting under a dash. */
-        <span className={`text-[12px] leading-snug ${TONE_TEXT.warn}`}>{note}</span>
+        <span className={`text-sm ${TONE_TEXT.warn}`}>{note}</span>
       ) : (
         <span className="flex flex-col gap-0.5">
-          <span className="font-display text-[19px] leading-none tnum">{figure}</span>
-          <span className="text-[11px] text-muted-foreground">{note}</span>
+          <span className="text-xl font-semibold tnum">{figure}</span>
+          <span className="text-sm text-muted-foreground">{note}</span>
         </span>
       )}
     </Link>

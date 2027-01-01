@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------------------
    THE PORTFOLIO, AS A SERVICE (khipu-private#251, ADR-0009). Holdings, allocation, returns,
    dividends and lots, read by the Portfolio page and by `GET /holdings`,
-   `/allocation`, `/performance`, `/dividends`, `/dividend-payments` and `/lots`
+   `/allocation`, `/performance`, `/dividends`, `/dividend-payments`, `/lots`,
+   `/realised-gains` and `/refused-trades`
    through the same Operations, so a screen and an agent cannot disagree about
    what the portfolio is worth or what it has returned.
 
@@ -19,7 +20,7 @@
    judgement is `analysePortfolio`'s (`gain` exists only when every position is
    priced) and is passed through as it is.
 
-   THE TWO LISTS THAT GROW PAGE BY OFFSET, AND SAY WHY. Lots and dividend
+   THE LISTS THAT GROW PAGE BY OFFSET, AND SAY WHY. Lots, sales, refused trades and dividend
    payments are DERIVED on read (a ledger built from trades, a cadence read off
    payments) and no table holds them, so there is no keyset to seek on. What the
    pagination rule protects is that the client never receives the whole set and
@@ -39,8 +40,8 @@
 import { getFinanceData } from "@/db/queries";
 import { analyseDividends, type DividendSummary, type Payment } from "@/lib/dividends";
 import {
-  lotHoldingStatus, parseDisposalWindow, summariseDisposals, type LotHolding, type LotRefusal,
-  type RealisedSummary,
+  lotHoldingStatus, parseDisposalWindow, recordDisposals, summariseDisposals, type LotHolding, type LotRefusal,
+  type RealisedDisposal, type RealisedRefusal, type RealisedSummary, type RealisedYear,
 } from "@/lib/lots";
 import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, InvalidCursor,
@@ -50,11 +51,11 @@ import {
   analysePortfolio, costOf, inferAssetClass, inferGeography, isCostUnknown, type Position, type PortfolioSummary,
 } from "@/lib/portfolio";
 import { defaultBenchmark } from "@/lib/prices/benchmark";
+import { returnsWindow, type ReturnsKey, type ReturnsWindow } from "@/lib/returns-window";
 import { getProfile } from "@/lib/profile";
 import type { FinanceData } from "@/lib/schema";
-import { getJurisdiction } from "@/lib/tax/registry";
-import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 import { portfolioHoldings } from "@/lib/selectors";
+import { valueCurve, type ValueCurve } from "@/lib/value-curve";
 import { readerSecurities } from "@/lib/prices/sync";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
@@ -116,19 +117,47 @@ export type PerformanceData = {
   benchmark: { symbol: string; label: string } | null;
 };
 
+async function performanceOf(ctx: Ctx): Promise<PerformanceData> {
+  const bench = await defaultBenchmark(ctx.scope);
+  return {
+    currency: (await getProfile(ctx.scope)).currency,
+    performance: await analysePerformance(ctx.scope, {
+      benchmarkSymbol: bench?.symbol, benchmarkLabel: bench?.label,
+    }),
+    benchmark: bench ?? null,
+  };
+}
+
 /** Time-weighted and money-weighted return, drawdown and risk. */
 export const getPerformance = defineOperation({
   name: "getPerformance",
   permission: "khipu.portfolio.read",
   kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<PerformanceData> => {
-    const bench = await defaultBenchmark(ctx.scope);
+  run: (ctx: Ctx, _input: void): Promise<PerformanceData> => performanceOf(ctx),
+});
+
+export type PerformancePointsData = {
+  currency: string;
+  period: ReturnsKey;
+  /** Null when no trade is recorded, exactly as `getPerformance` says it. */
+  performance: Performance | null;
+  window: ReturnsWindow | null;
+};
+
+/** The daily series behind the Returns chart, over one of the chart's own windows. */
+export const getPerformancePoints = defineOperation({
+  name: "getPerformancePoints",
+  permission: "khipu.portfolio.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: { period: ReturnsKey }): Promise<PerformancePointsData> => {
+    const { currency, performance } = await performanceOf(ctx);
     return {
-      currency: (await getProfile(ctx.scope)).currency,
-      performance: await analysePerformance(ctx.scope, {
-        benchmarkSymbol: bench?.symbol, benchmarkLabel: bench?.label,
-      }),
-      benchmark: bench ?? null,
+      currency, period: input.period, performance,
+      /* THE CHART'S OWN WINDOW, so a client never cuts or rebases a series itself
+         and cannot disagree with the screen about where "one month" begins. */
+      window: performance
+        ? returnsWindow(performance.points, performance.benchmark, input.period, new Date())
+        : null,
     };
   },
 });
@@ -201,7 +230,6 @@ export type LotsData = Listed<LotRow> & {
   currency: string;
   /** The date `heldDays` is counted to. Read once, here, never from a client's clock. */
   asOf: string;
-  holdingPeriod: CryptoHoldingPeriod | undefined;
   /** Trades the ledgers could not account for. Always complete; the rows are the page. */
   refusals: number;
 };
@@ -221,7 +249,6 @@ export const getLots = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, input: ListInput & { securityId?: string }): Promise<LotsData> => {
     const asOf = new Date().toISOString().slice(0, 10);
-    const holdingPeriod = getJurisdiction((await getProfile(ctx.scope)).residence).cryptoHoldingPeriod;
     const [ledgers, names] = await Promise.all([lotsFor(ctx.scope), namesOfSecurities(ctx)]);
 
     const all: LotRow[] = [];
@@ -230,13 +257,69 @@ export const getLots = defineOperation({
       if (input.securityId !== undefined && securityId !== input.securityId) continue;
       refusals += ledger.refusals.length;
       for (const lot of ledger.lots) {
-        all.push({ ...lotHoldingStatus(lot, asOf, holdingPeriod), securityId, name: names.get(securityId) ?? securityId });
+        all.push({ ...lotHoldingStatus(lot, asOf), securityId, name: names.get(securityId) ?? securityId });
       }
     }
     return {
       ...pageOf(all, input, { securityId: input.securityId }),
-      currency: (await getProfile(ctx.scope)).currency, asOf, holdingPeriod, refusals,
+      currency: (await getProfile(ctx.scope)).currency, asOf, refusals,
     };
+  },
+});
+
+/* ------------------------------ realised gains ------------------------------ */
+
+/* TWO LISTS, BOTH PAGED. Sales grow with time and so do the trades the ledgers
+   refuse, so neither travels whole. The tab's `REFUSALS_SHOWN` is what a screen
+   shows; every refusal is reachable here. Both read the one derivation the tab
+   does (`recordDisposals`). */
+export type RealisedInput = ListInput & { year?: number };
+
+export type RealisedGainsData = Listed<RealisedDisposal> & {
+  currency: string;
+  /** Whether any trade is on record at all: no sales and no history differ. */
+  hasTrades: boolean;
+  /** Over the selection, never the page. */
+  totals: { proceeds: number; cost: number; net: number };
+  /** Every year on record, whatever year was asked for, as the tab's picker. */
+  years: RealisedYear[];
+  refused: number;
+  /** Of `refused`, units transferred out: not sales (`RealisedYear.transferred`). */
+  transferred: number;
+};
+
+async function recordOf(ctx: Ctx, year: number | undefined) {
+  const [ledgers, names] = await Promise.all([lotsFor(ctx.scope), namesOfSecurities(ctx)]);
+  return { record: recordDisposals(ledgers, { names, year }), hasTrades: ledgers.size > 0 };
+}
+
+/** Each sale and what it made, newest first, by cursor, with the totals and per-year breakdown. */
+export const getRealisedGains = defineOperation({
+  name: "getRealisedGains",
+  permission: "khipu.portfolio.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: RealisedInput): Promise<RealisedGainsData> => {
+    const { record, hasTrades } = await recordOf(ctx, input.year);
+    return {
+      ...pageOf(record.rows, input, { list: "realised-gains", year: input.year }),
+      currency: (await getProfile(ctx.scope)).currency,
+      hasTrades,
+      totals: { proceeds: record.proceeds, cost: record.cost, net: record.net },
+      years: record.years,
+      refused: record.refusals.length,
+      transferred: record.refusals.filter((r) => r.kind === "transferred").length,
+    };
+  },
+});
+
+/** Every trade the ledgers could not account for, newest first, by cursor. */
+export const getRefusedTrades = defineOperation({
+  name: "getRefusedTrades",
+  permission: "khipu.portfolio.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: RealisedInput): Promise<Listed<RealisedRefusal>> => {
+    const { record } = await recordOf(ctx, input.year);
+    return pageOf(record.refusals, input, { list: "refused-trades", year: input.year });
   },
 });
 
@@ -244,7 +327,7 @@ export const getLots = defineOperation({
 
 /** The eight Portfolio tabs, by key. Checked against `PORTFOLIO_VIEWS` by a test. */
 export type PortfolioReading =
-  | "allocation" | "positions" | "today" | "returns" | "months" | "income" | "crypto" | "realised";
+  | "holdings" | "today" | "returns" | "months" | "income" | "crypto" | "realised";
 
 /**
  * What one Portfolio tab draws. EVERY FIELD BUT `data` IS OPTIONAL BECAUSE A TAB
@@ -259,10 +342,11 @@ export type PortfolioPageData = {
   realised?: RealisedSummary;
   /** Whether any trade is on record, from the lot ledgers: Realised's empty-state test. */
   hasTrades?: boolean;
-  holdingPeriod?: CryptoHoldingPeriod | undefined;
   lotsAsOf?: string;
   dividends?: DividendSummary;
   performance?: Performance | null;
+  /** The value over time beside what was paid in; null when no trade rebuilds one. */
+  curve?: ValueCurve | null;
 };
 
 /**
@@ -270,7 +354,9 @@ export type PortfolioPageData = {
  * `analysePerformance`) are memoised per request and are paid only by the tabs
  * that show them:
  *
- *     allocation, positions, today   the holdings only
+ *     holdings, today                the holdings only
+ *     curve                          the performance walk, thinned. Not a tab: it is the
+ *                                    picture under Holdings' figure, streamed in after it
  *     returns, months                the performance walk
  *     income                         dividends (sized against the portfolio total)
  *     crypto                         the lot ledgers
@@ -286,12 +372,16 @@ export const getPortfolioPage = defineOperation({
   kind: "read",
   run: async (
     ctx: Ctx,
-    input: { reading: PortfolioReading; params: Record<string, string | string[] | undefined> },
+    input: { reading: PortfolioReading | "curve"; params: Record<string, string | string[] | undefined> },
   ): Promise<PortfolioPageData> => {
     const { scope } = ctx;
     const { reading } = input;
     const data = await getFinanceData(scope);
     const page: PortfolioPageData = { data };
+
+    if (reading === "curve") {
+      page.curve = valueCurve(await analysePerformance(scope), analysePortfolio(portfolioHoldings(data)).total);
+    }
 
     if (reading === "returns" || reading === "months") {
       const bench = await defaultBenchmark(scope);
@@ -308,18 +398,16 @@ export const getPortfolioPage = defineOperation({
       /* THE CLOCK IS READ HERE, ONCE, because a client rendering "held for N days"
          from the browser's own clock would disagree with the server that rendered
          the page, and `lotHoldingStatus` takes the date so it can be tested at a
-         boundary. The rule comes from the jurisdiction pack and is usually absent;
-         the view renders that as silence, not as "not passed yet". */
+         boundary. No holding period is applied: it came from the jurisdiction pack,
+         which left core (#177). */
       const asOf = new Date().toISOString().slice(0, 10);
       const ledgers = await lotsFor(scope);
       page.lotsAsOf = asOf;
       page.hasTrades = ledgers.size > 0;
       if (reading === "crypto") {
-        const holdingPeriod = getJurisdiction((await getProfile(scope)).residence).cryptoHoldingPeriod;
-        page.holdingPeriod = holdingPeriod;
         const lots: Record<string, LotHolding[]> = {};
         for (const [securityId, ledger] of ledgers) {
-          lots[securityId] = ledger.lots.map((l) => lotHoldingStatus(l, asOf, holdingPeriod));
+          lots[securityId] = ledger.lots.map((l) => lotHoldingStatus(l, asOf));
         }
         page.lots = lots;
       } else {

@@ -5,7 +5,7 @@
 -- with a group by over fifteen columns, why every column is projected
 -- explicitly, and why the ordering ends in `id`.
 --
--- THREE THINGS DIFFER.
+-- TWO THINGS DIFFER.
 --
 -- ONE, `$1` FOR `@userId`, repeated.
 --
@@ -14,12 +14,6 @@
 -- sentence "removing Acme takes 3 grants with it" from the string `"3"` — which
 -- reads correctly and then fails the moment anything adds it up.
 -- `./counts.sql` has the long version.
---
--- THREE, `watch_news` IS A REAL `boolean` AND IS RETURNED UNTOUCHED. On SQLite
--- it is an `integer` that `../reporting.ts` widens, which is the reverse of every
--- count in this directory: there, the cast is here and the other side needs
--- none. `store-parity.test.ts` asserts the runtime type on whichever adapter is
--- configured rather than trusting either file.
 --
 -- EVERY ALIAS IS QUOTED, WHICH IS LOAD-BEARING FOR THE ELEVEN CAMEL-CASE ONES.
 -- Postgres folds an unquoted identifier to lower case, so `as sharePrice` returns
@@ -41,8 +35,6 @@ select
   e.price_source          as "priceSource",
   e.left_on               as "leftOn",
   e.website               as "website",
-  e.watch_news            as "watchNews",
-  e.news_checked_at       as "newsCheckedAt",
   e.note                  as "note",
   e.created_at            as "createdAt",
   (select count(*)::int from grants g

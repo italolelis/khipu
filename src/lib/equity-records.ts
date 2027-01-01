@@ -2,7 +2,6 @@ import type { Scope } from "@/lib/scope";
 import type { EmployerPatch, GrantPatch, StoredEmployer, StoredGrant } from "@/domain/store";
 import { isIsoDate } from "@/lib/holding-period";
 import { MAX_VESTING_MONTHS } from "@/lib/input-bounds";
-import type { FinancingEvent, NewsState } from "@/lib/equity-news";
 import {
   GRANT_STATES, INSTRUMENTS, assumptionFrom, isGrantState, isInstrumentKind, isPriceSource,
   type Assumption, type AssumptionInput, type Grant, type GrantState, type InstrumentKind,
@@ -54,15 +53,6 @@ export type EmployerInput = {
   leftOn?: string | null;
   /** The company's own site, for its logo. Nothing else is fetched from it. */
   website?: string | null;
-  /**
-   * Opt in to financing-news checks for this company. `undefined` leaves it.
-   *
-   * OFF UNLESS ASKED FOR, and the default lives in the column rather than here —
-   * see the note on `employers.watch_news`. Naming a company to a model provider
-   * and its search backend is two hops off this machine, and the reader decides
-   * it per company because the answer differs per company.
-   */
-  watchNews?: boolean;
 };
 
 export type GrantInput = {
@@ -151,8 +141,6 @@ export type EmployerRow = {
    * is a division, and a division done twice is a division done differently once.
    */
   assumption: Assumption | null;
-  /** Financing-news state: whether it is on, when it last ran, what it found. */
-  news: NewsState;
 };
 
 /**
@@ -176,31 +164,11 @@ const STATES = GRANT_STATES.map((s) => s.label).join(", ").replace(/, ([^,]*)$/,
  * that grows with a reader's career for no reason.
  */
 export async function listEmployers(scope: Scope): Promise<EmployerRow[]> {
-  /* THE GRANT COUNT COMES BACK ON THE ROW NOW, not from a second grouped query
-     this function joined in memory. `employer-records.sql` counts it with a
+  /* THE GRANT COUNT COMES BACK ON THE ROW, not from a second grouped query
+     this function joins in memory. `employer-records.sql` counts it with a
      correlated subquery per dialect, so there is no `Map` to build and no
-     `?? 0` to get wrong for a company recorded and not yet granted from.
-
-     TWO READS IN PARALLEL, because neither needs the other's answer — one query
-     per company on a screen whose whole job is to list companies is the N+1 the
-     pagination rule in AGENTS.md is a special case of, and two sequential reads
-     on Postgres is two round trips for one screen. */
-  const [employers, allEvents] = await Promise.all([
-    scope.store.reports.employerRecords(),
-    scope.store.financingEvents.list(),
-  ]);
-
-  /* GROUPED HERE FROM ONE READ, which is the shape `listGrants` uses for
-     tranches and liquidations and for the same reason. The repository orders by
-     announcement date descending, so the group order is the read's order. */
-  const events = new Map<number, FinancingEvent[]>();
-  for (const r of allEvents) {
-    events.set(r.employerId, [...(events.get(r.employerId) ?? []), {
-      id: r.id, employerId: r.employerId, event: r.event, on: r.on, url: r.url,
-      source: r.source, valuation: r.valuation,
-      valuationCurrency: r.valuationCurrency, foundAt: r.foundAt,
-    }]);
-  }
+     `?? 0` to get wrong for a company recorded and not yet granted from. */
+  const employers = await scope.store.reports.employerRecords();
 
   return employers
     .map((e) => {
@@ -219,11 +187,6 @@ export async function listEmployers(scope: Scope): Promise<EmployerRow[]> {
         assumption: assumptionFrom({ ...price, source: price.source }),
         leftOn: e.leftOn,
         website: e.website,
-        news: {
-          watching: e.watchNews,
-          checkedAt: e.newsCheckedAt,
-          events: events.get(e.id) ?? [],
-        },
       };
     });
 }
@@ -651,7 +614,6 @@ export async function updateEmployer(
   if (patch.price !== undefined) Object.assign(set, priceColumns(patch.price));
   if (patch.leftOn !== undefined) set.leftOn = patch.leftOn?.trim() || null;
   if (patch.website !== undefined) set.website = cleanHost(patch.website);
-  if (patch.watchNews !== undefined) set.watchNews = patch.watchNews;
   if (!Object.keys(set).length) return;
 
   await scope.store.employers.update(id, set);
@@ -980,83 +942,4 @@ async function ownedTranche(scope: Scope, id: number) {
 export async function deleteTranche(scope: Scope, id: number): Promise<void> {
   await ownedTranche(scope, id);
   await scope.store.tranches.remove(id);
-}
-
-/* ---------------------------------------------------------------------------
-   FINANCING NEWS: what a check found, and the fact that it ran.
-
-   THE CHECK IS RECORDED WHETHER OR NOT IT FOUND ANYTHING. "No news" and "nobody
-   looked" are different answers to the same screen, and a feature that only wrote
-   a row on a hit would leave them identical — which is the failure the coverage
-   stamp exists to prevent, in a place where the quiet answer reads as reassurance.
-
-   REPLACING, NOT APPENDING. Re-checking a company refreshes what is known rather
-   than stacking a second copy of the same round underneath the first; the unique
-   index on the URL is the guarantee and this is the intent. A round that stops
-   being reported stops being shown, which is right — this table holds what a
-   search says today, not an archive of what it once said.
---------------------------------------------------------------------------- */
-
-/** What one check produced. `events` may be empty, and that is a result. */
-export type NewsFinding = Omit<FinancingEvent, "id" | "employerId" | "foundAt">;
-
-export async function recordNewsCheck(
-  scope: Scope, employerId: number, findings: readonly NewsFinding[], foundAt: string,
-): Promise<void> {
-  await ownedEmployer(scope, employerId);
-  if (!isIsoDate(foundAt)) throw new Error("A check has to be dated.");
-
-  /* DEDUPED BEFORE THE TRANSACTION OPENS, which is where it has to be now that
-     the writes are awaited: `src/domain/store.ts` § transaction states that the
-     SQLite callback is async and therefore joinable, so the callback below awaits
-     only its own writes.
-
-     DEDUPED AT ALL, AND NOT ONLY IN THE VALIDATOR. The unique index on
-     `(user, employer, url)` is the guarantee, and handing it a batch that
-     violates it turns a model returning the same article twice into an
-     unreadable constraint error on the reader's screen — worded differently by
-     each adapter, which is the second reason to refuse it here. `newsFrom`
-     already dedupes; this is the writer refusing to depend on its only current
-     caller having done so. First wins: the list arrives newest-first, so the
-     survivor is the freshest telling. */
-  const seen = new Set<string>();
-  const fresh = findings.filter((f) => !seen.has(f.url) && seen.add(f.url));
-
-  /* THE CHECK IS RECORDED WHETHER OR NOT IT FOUND ANYTHING, so "no news" and
-     "nobody looked" stay different answers — and the three writes are one unit
-     of work, because landing the delete and losing the stamp would show a reader
-     a check dated from the round before with none of its articles under it. */
-  await scope.store.transaction(async (tx) => {
-    await tx.financingEvents.removeFor(employerId);
-    for (const f of fresh) {
-      await tx.financingEvents.create({
-        employerId,
-        event: f.event, on: f.on, url: f.url, source: f.source,
-        valuation: f.valuation, valuationCurrency: f.valuationCurrency,
-        foundAt,
-      });
-    }
-    await tx.employers.update(employerId, { newsCheckedAt: foundAt });
-  });
-}
-
-/**
- * Forget what a check found, and that it ran.
- *
- * TURNING THE FEATURE OFF HAS TO TAKE THE FINDINGS WITH IT. A reader who
- * withdraws consent and still sees articles about their employer has been told
- * the switch does something it does not; the rows are the residue of the thing
- * they opted out of.
- */
-export async function clearNews(scope: Scope, employerId: number): Promise<void> {
-  await ownedEmployer(scope, employerId);
-  /* BOTH WRITES OR NEITHER. Landing the delete and losing the stamp would leave
-     a date saying a check ran with nothing under it; landing the stamp and losing
-     the delete would leave articles about a company the reader has just withdrawn
-     consent for — which is the residue of the thing they opted out of, and the
-     whole point of this function. */
-  await scope.store.transaction(async (tx) => {
-    await tx.financingEvents.removeFor(employerId);
-    await tx.employers.update(employerId, { newsCheckedAt: null });
-  });
 }

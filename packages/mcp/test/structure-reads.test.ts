@@ -66,7 +66,7 @@ test("RULE DRIFT IS A COUNT OF WHAT THE RULESET WOULD RE-FILE", async () => {
 });
 
 test("EACH REFUSES A TOKEN WITHOUT ITS PERMISSION, NAMING IT", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.goals.read"], tools: unfilteredTools() });
+  const mcp = await startMcp({ permissions: ["khipu.subscriptions.read"], tools: unfilteredTools() });
   try {
     const cases: Array<[string, string]> = [
       ["list_categories", "khipu\\.categories\\.read"], ["list_rules", "khipu\\.rules\\.read"], ["get_rule_drift", "khipu\\.rules\\.read"],

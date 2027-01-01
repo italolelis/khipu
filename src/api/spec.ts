@@ -43,6 +43,9 @@ export type ResponseObject = { description?: string; content?: MediaTypes };
 
 export type OperationObject = {
   operationId: string;
+  description?: string;
+  /** What a client can do once this operation exists; see `capabilitiesOf`. */
+  "x-capability"?: string;
   /** `[]` is the only way an operation is public; see `dispatch.ts`. */
   security?: unknown[];
   parameters?: (ParameterObject | Ref)[];
@@ -63,6 +66,7 @@ export type OpenApiDocument = {
     responses?: Record<string, ResponseObject>;
     parameters?: Record<string, ParameterObject>;
     requestBodies?: Record<string, RequestBodyObject>;
+    securitySchemes?: Record<string, { "x-capability"?: string }>;
   };
 };
 
@@ -101,3 +105,20 @@ export const specText = (): string => read().text;
 
 /** The parsed document. Treat it as read-only. */
 export const loadSpec = (): OpenApiDocument => read().document;
+
+/**
+ * What this server can do for a client, as `GET /api/` announces it.
+ *
+ * READ OFF WHAT THE SPEC DESCRIBES, not configured. Whoever builds what a client
+ * needs marks it `x-capability: <name>`: on the operation, or, for a sign-in flow
+ * whose routes are outside `/api` (ADR-0045), on its security scheme. An operation
+ * has a handler or the build fails (`satisfies Handlers`); `root.test.ts` ties
+ * each name ADR-0045 gives to its route or operation, both ways.
+ */
+export function capabilitiesOf(doc: OpenApiDocument): string[] {
+  const operations = Object.values(doc.paths).flatMap((item) => METHODS.map((method) => item[method]));
+  const names = [...operations, ...Object.values(doc.components?.securitySchemes ?? {})]
+    .map((marked) => marked?.["x-capability"])
+    .filter((name) => name !== undefined);
+  return [...new Set(names)].sort();
+}

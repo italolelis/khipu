@@ -35,7 +35,7 @@ import { dropScratch, environment, prepareScratch } from "./_server";
    WHAT THIS ADDS TO `src/db/__tests__/copy.test.ts`, which already covers the
    copier's decisions. That file reasons about a nine-table fixture and a
    recorder that answers no queries; it can prove the ORDER is topological and
-   cannot prove the order is SUFFICIENT. Only a real Postgres enforcing all 67
+   cannot prove the order is SUFFICIENT. Only a real Postgres enforcing the
    real foreign keys can say that, and the two are different claims — the sort
    is derived from the SOURCE's `foreign_key_list` while the constraints being
    satisfied belong to the TARGET, so a disagreement between the two schema
@@ -49,7 +49,7 @@ import { dropScratch, environment, prepareScratch } from "./_server";
    to set, and this is the only thing that checks the setting worked.
 
    THE FIXTURE IS SYNTHETIC AND OBVIOUSLY SO. It is built by the SQLite chain,
-   so it has all 42 tables and every foreign key the real database has, and
+   so it has every table and every foreign key the real database has, and
    then a handful of rows are written into four of them. No figure here is
    anybody's money: the amounts are 1 and 2, the names say `fixture`, and the
    real database is never opened. `AGENTS.md` § Data safety, and also the only
@@ -145,7 +145,7 @@ let resolved: ResolvedSequence[] = [];
 
 /* -- The copy --------------------------------------------------------------- */
 
-test("THE SCHEMA'S OWN FOREIGN KEYS ACCEPT THE COPY'S ORDER — all 75 of them, live", { skip }, async () => {
+test("THE SCHEMA'S OWN FOREIGN KEYS ACCEPT THE COPY'S ORDER — all 79 of them, live", { skip }, async () => {
   /* The claim the unit suite cannot make. `copyableTables` derives its order
      from the SOURCE's foreign keys; the constraints that have to be satisfied
      are the TARGET's; and none of the target's is DEFERRABLE, so there is no
@@ -160,7 +160,7 @@ test("THE SCHEMA'S OWN FOREIGN KEYS ACCEPT THE COPY'S ORDER — all 75 of them, 
     scratchConfig,
   );
 
-  assert.equal(result.tables.length, 50, "every table in the source was copied");
+  assert.equal(result.tables.length, 53, "every table in the source was copied");
   assert.equal(result.totalRows, 6, "1 user, 1 account, 2 categories, 2 transactions");
 });
 
@@ -197,18 +197,19 @@ test("A BOOLEAN COLUMN ARRIVED AS A REAL BOOLEAN, from SQLite's 0", { skip }, as
 
 /* -- The sequences ---------------------------------------------------------- */
 
-test("EVERY ONE OF THE 27 SEQUENCES RESOLVES TO A REAL SEQUENCE IN THE TARGET", { skip }, async () => {
+test("EVERY ONE OF THE 26 SEQUENCES RESOLVES TO A REAL SEQUENCE IN THE TARGET", { skip }, async () => {
   /* `pg_get_serial_sequence` returning null for any of them would mean a
      `serial` in the declaration arrived as a plain `integer` in the chain —
      and nothing else in the repository catches that, because inserts with
      explicit ids (which is all the migration does) work perfectly against a
      column with no default. It fails on the first write the app makes. */
   const plans = sequencePlans(source!);
-  assert.equal(plans.length, 27, "ADR-0004 counted 25 autoincrement tables; ADR-0008 added health_scores");
+  assert.equal(plans.length, 26,
+    "ADR-0004 counted 25 autoincrement tables, later tables added and #170 dropped some: EXPECTED_SEQUENCES in copy.ts");
 
   resolved = await withPostgresClient((client) => resolveSequences(client, plans), scratchConfig);
 
-  assert.equal(resolved.length, 27);
+  assert.equal(resolved.length, 26);
   assert.ok(resolved.every((r) => r.sequence.endsWith("_id_seq")), "all named after their column");
 });
 
@@ -284,32 +285,33 @@ test("THE VERIFIER PASSES A GOOD MIGRATION, and says what it compared", { skip }
     scratchConfig,
   );
 
-  assert.equal(report.tablesCompared, 50);
+  assert.equal(report.tablesCompared, 53);
   assert.deepEqual(report.differences, []);
   assert.deepEqual(report.dangling, []);
   assert.deepEqual(report.unchecked, [], "every foreign key was single-column and checkable");
-  assert.equal(report.foreignKeysChecked, 75, "and the pass states the scope it actually covered");
-  assert.equal(report.probed.length, 27);
+  assert.equal(report.foreignKeysChecked, 79, "and the pass states the scope it actually covered");
+  assert.equal(report.probed.length, 26);
   assert.equal(verificationFailed(report), false);
 });
 
-test("IT CHECKS ALL 75 FOREIGN KEYS, which is the number the schema declares", { skip }, async () => {
+test("IT CHECKS ALL 79 FOREIGN KEYS, which is the number the schema declares", { skip }, async () => {
   /* Asserted as a count so that a key silently lost from `migrations/postgres`
-     shows up here. `postgres.test.ts` asserts the same 75 from the shape of a
+     shows up here. `postgres.test.ts` asserts the same 79 from the shape of a
      freshly-built database; this asserts the VERIFIER sees all of them, which
-     is a different failure — a verifier that checked 68 would report a clean
+     is a different failure — a verifier that checked 72 would report a clean
      migration on a database with 7 unexamined edges.
 
      A MIGRATION THAT ADDS A TABLE MOVES BOTH FILES. `link_intents` (khipu-private#310,
      migration 15) moved `postgres.test.ts` to 50 and 75 and left these at 49
      and 74, and nothing said so for a day: CI never runs Postgres (ADR-0004),
-     so only `npm run test:pg` can, and it was next run for a dependency bump. */
+     so only `npm run test:pg` can, and it was next run for a dependency bump.
+     The App Session tables (migration 46) did it again, 53 and 79. */
   const { edges, unchecked } = await withPostgresClient(
     (client) => foreignKeyEdges(client),
     scratchConfig,
   );
 
-  assert.equal(edges.length, 75);
+  assert.equal(edges.length, 79);
   assert.deepEqual(unchecked, []);
 });
 
@@ -386,7 +388,7 @@ test("A SECOND COPY INTO A POPULATED TARGET IS REFUSED BY EVIDENCE, not by a fla
 test("SOURCE AND TARGET COUNTS ARE READ THE SAME WAY, so the comparison is not comparing two conventions", { skip }, async () => {
   /* A real difference this nearly hid: `count(*)` is a bigint and `pg` returns
      it as a STRING, while better-sqlite3 returns a number. Left unconverted,
-     every table would compare `"1" !== 1` and the verifier would report all 42
+     every table would compare `"1" !== 1` and the verifier would report all 53
      as mismatched — or, with a loose comparison, would report nothing ever. */
   const tables = ["users", "accounts", "categories"];
   const fromSource = sourceCounts(source!, tables);

@@ -29,7 +29,7 @@ export default async function TransactionsPage(
   const rows = page.rows;
   const counts = page.counts;
 
-  /* WHAT THE BAND LEADS WITH IS DECIDED BY THE QUEUE'S ROW COUNT (khipu-private#107),
+  /* WHAT THE PAGE LEADS WITH IS DECIDED BY THE QUEUE'S ROW COUNT (khipu-private#107),
      which `counts.uncategorised` already answers for free. Only a queue with rows
      pays for its groups and its total: the groups to work the card, and the
      queue's money from the SAME grouped sum the footer uses (`listTransactions`
@@ -44,7 +44,7 @@ export default async function TransactionsPage(
      uncategorised and nags for ever about work already done; an absent key
      means "not split" rather than "zero parts". */
   const [context, review, queueTotals] = await Promise.all([
-    getTransactionsContext(ctx, { years: [...new Set(rows.map((r) => Number(r.date.slice(0, 4))))] }),
+    getTransactionsContext(ctx, undefined),
     getNeedsReview(ctx, queueOpen ? {} : { countOnly: true }),
     queueOpen ? listTransactions(ctx, { filter: { view: "uncategorised" }, limit: 1 }) : null,
   ]);
@@ -63,17 +63,16 @@ export default async function TransactionsPage(
       span={context.span}
       reviewCount={review.reviewCount}
       groups={review.groups}
+      usual={review.usual}
+      today={context.today}
       categories={cats}
-      aiConnected={context.aiConnected}
       table={{
-        workItemKinds: context.workItemKinds,
         rows: rows.map((r) => ({
           id: r.id, date: r.date, amount: r.amount, currency: r.currency,
           description: r.description, counterparty: r.counterparty,
           categoryId: r.categoryId, isInternal: r.isInternal,
           manual: r.manualCategory, account: accounts.get(r.accountId) ?? r.accountId,
           splitInto: splitParts.get(r.id) ?? 0,
-          workExpenseYear: r.workExpenseYear,
         })),
         /* `parentId` AND DELIBERATELY NOT `sortOrder`. The picker nests a
             Subcategory under its Parent category, which it can only do if the

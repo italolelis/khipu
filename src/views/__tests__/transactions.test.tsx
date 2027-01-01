@@ -39,7 +39,7 @@ const draw = (over: { queue?: boolean; money?: "one" | "many"; reviewCount?: num
     <Transactions
       queue={{ rows: queue ? 35 : 0, merchants: queue ? 5 : 0, totals }} span={{ first: "2016-01-04", last: "2026-12-09" }}
       reviewCount={over.reviewCount ?? (queue ? 35 : 0)}
-      groups={queue ? groups : []} categories={cats} aiConnected
+      groups={queue ? groups : []} categories={cats}
       table={{
         rows, categories: cats, counts: { all: 906, uncategorised: queue ? 35 : 0, internal: 4 },
         accounts: [], view: "all", total: 906, totals: [{ currency: "EUR", amount: 2117.13 }],
@@ -49,12 +49,12 @@ const draw = (over: { queue?: boolean; money?: "one" | "many"; reviewCount?: num
   );
 };
 
-test("WHILE THE QUEUE HAS ROWS THE BAND LEADS WITH IT: its total, its count, its merchants", () => {
+test("WHILE THE QUEUE HAS ROWS THE PAGE LEADS WITH IT: its total, its count, its merchants", () => {
   const html = draw();
   pageContract(html, "/transactions, queue");
   const hero = heroOf(html);
   assert.match(hero?.value ?? "", /1,160/);
-  assert.match(text(html), /Left to sort/);
+  assert.match(text(html), /Left to categorise/);
   assert.match(text(html), /35 transactions at 5 merchants/);
   assert.doesNotMatch(html, FORBIDDEN);
 });
@@ -62,19 +62,22 @@ test("WHILE THE QUEUE HAS ROWS THE BAND LEADS WITH IT: its total, its count, its
 test("THE REVIEW CARD WORKS INLINE: one merchant, a picker, both buttons and Skip", () => {
   const html = draw();
   assert.match(html, /data-slot="review-merchant"[^>]*>Schuhmacherei Beispiel/);
-  assert.match(text(html), /These and future ones/);
+  assert.match(text(html), /Categorise these and future ones/);
   assert.match(text(html), /Just these 8/);
   assert.match(text(html), /Skip/);
-  assert.match(text(html), /Next: Kiezkiosk Musterecke, 7 rows/);
+  /* How far through the queue, and not who is next: the next merchant is a question the
+     reader has not been asked yet. */
+  assert.match(text(html), /Merchant 1 of 5/);
+  assert.doesNotMatch(text(html), /Kiezkiosk Musterecke/);
 });
 
-test("AT EXACTLY ZERO THE BAND LEADS WITH THE FILTERED SET: its count and its net", () => {
+test("AT EXACTLY ZERO THE PAGE LEADS WITH THE FILTERED SET: its count and its net", () => {
   const html = draw({ queue: false });
   pageContract(html, "/transactions, empty queue");
   assert.equal(heroOf(html)?.value, "906");
   assert.match(text(html), /net .*2,117\.13/);
   assert.match(text(html), /nothing to review/);
-  assert.doesNotMatch(text(html), /Left to sort/);
+  assert.doesNotMatch(text(html), /Left to categorise/);
   assert.doesNotMatch(html, /data-slot="review-merchant"/, "an empty queue has no card");
   assert.doesNotMatch(html, FORBIDDEN);
 });
@@ -92,9 +95,14 @@ test("A QUEUE IN TWO CURRENCIES LEADS WITH THE COUNT AND REFUSES ONE TOTAL", () 
   assert.match(text(html), /BRL, EUR, no one net/);
 });
 
-test("the footer names the set it totals, under the band", () => {
+test("the footer names the set it totals, under the figure", () => {
   assert.match(text(draw()), /Net of all 906 matches/);
 });
 
 test("PRIVACY: every amount on the ledger is behind <Money>", (t) =>
   privacyContract(t, "/transactions", () => draw()));
+
+test("THE LEDGER OFFERS NO AI FILING (#178): no suggest-rules, suggest-categories or grouping panel", () => {
+  const html = draw();
+  assert.doesNotMatch(text(html), /Categorise with AI|Suggest rules|Suggest categories|group categories/i);
+});

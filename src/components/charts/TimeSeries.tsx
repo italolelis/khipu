@@ -1,63 +1,47 @@
 "use client";
-import { useMemo } from "react";
-import { ReferenceLine } from "recharts";
-import { niceDomain } from "@/lib/chart-scale";
+import { useMemo, useState, type CSSProperties } from "react";
 import { WithAmounts } from "@/components/ui/money";
-import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
-import { EvilAreaChart } from "@/components/evilcharts/charts/recharts-area-chart";
+import { useDateFormat } from "@/components/ui/date-format";
+import { formatDate, monthLabel } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { spread, timeSeries, xOf, yOf, type Series } from "./time-series-model";
 import { useChartPrivacy } from "./privacy";
 
-const { Area, Grid, Tooltip, XAxis, YAxis } = EvilAreaChart;
-
 /* ---------------------------------------------------------------------------
-   A multi-series line chart on ONE axis, drawn by EvilCharts over Recharts.
+   A line chart on ONE axis.
 
    One axis is the whole design constraint. Portfolio value in euros and a
    rebased growth index are different units, so they get two charts rather than
    two y-scales — a dual axis lets the author choose where the lines cross and
-   is the single most misleading thing a chart can do. Recharts will happily
-   draw a second `<YAxis>`; this component never passes one.
+   is the single most misleading thing a chart can do. This component has no
+   second one to pass.
 
-   THE DOMAIN IS OURS, NOT RECHARTS'. A value line does not anchor at zero —
-   a forced zero flattens every signal worth seeing (docs/concepts/design.md § Charts) — and
-   Recharts' `auto` domain picks its own padding and step, so `niceDomain`
-   still decides the range and the four round ticks the axis prints.
+   EACH LINE IS NAMED AT ITS END, with the figure it ends on, so no reader matches a
+   colour to a key; on a phone, where the end of the line is the edge of the screen, the
+   names sit above it. Pointing at the chart puts that day's figures in the same labels
+   and names the day under the crosshair, so there is no box covering the line.
 
-   Every series is the same `<Area>`: the one marked `area` gets EvilCharts'
-   gradient fill, the rest carry no fill at all, and a `dashed` series is drawn
-   dashed — money paid in, against what it is worth. A legend whenever there
-   is more than one series, so identity never rests on colour alone.
+   TWO LINES ARE A DIFFERENCE, and `gap` tints it: money paid in against what it is worth
+   is a chart about the space between them.
+
+   DRAWN FROM A PURE MODEL IN THE SERVER'S MARKUP (`time-series-model.ts`, ADR-0048), not
+   by the chart library: that measured itself in the browser, so the chart was empty until
+   it had, and a line that changes while it is on screen replayed its entrance.
 --------------------------------------------------------------------------- */
 
-export type Series = {
-  key: string;
-  label: string;
-  color: string;
-  points: Array<{ date: string; value: number }>;
-  /** Render as a filled area under the line. At most one series should be. */
-  area?: boolean;
-  /** Draw dashed — used for a reference line like money paid in. */
-  dashed?: boolean;
-};
+export type { Series } from "./time-series-model";
 
 type Props = {
   series: Series[];
   height?: number;
-  /** Formats values in the tooltip and on the y-axis. */
+  /** Formats values in the labels and on the axis. */
   format: (n: number) => string;
   /** Drawn as a horizontal reference, e.g. 100 on a rebased index. */
   baseline?: number;
-  /**
-   * Formats the x value on the axis and in the tooltip. Without one the axis
-   * prints the month and the tooltip the raw date, as every daily chart here does.
-   */
+  /** Tint what the first line has over the second. */
+  gap?: boolean;
+  /** Formats the x value. Without one a long run prints months and a short one days. */
   xFormat?: (date: string) => string;
-  /**
-   * A line whose data changes while it is on screen. The intro reveal is a
-   * mask wiped across the chart, and replaying it on every arriving point
-   * would redraw the whole line from the left several times a minute.
-   */
-  streaming?: boolean;
   /**
    * A level worth seeing against the line — what was paid, say. UNLIKE
    * `baseline` it does not stretch the domain: a cost 15% above a day's range
@@ -68,116 +52,112 @@ type Props = {
   marker?: { value: number; label: string };
 };
 
-export function TimeSeries({ series, height = 260, format, baseline, xFormat, streaming, marker }: Props) {
+/** Past this many days the axis names months. */
+const LONG = 120;
+/** Two lines of label, as a share of a 260px chart. */
+const APART = 21;
+
+export function TimeSeries({ series, height = 260, format, baseline, gap = false, xFormat, marker }: Props) {
   const privateText = useChartPrivacy();
-  const live = series.filter((s) => s.points.length > 1);
+  const df = useDateFormat();
+  const [at, setAt] = useState<number | null>(null);
+  const m = useMemo(() => timeSeries(series, baseline), [series, baseline]);
+  if (!m) return <p className="py-10 text-center text-base text-muted-foreground">Not enough data yet.</p>;
 
-  const model = useMemo(() => {
-    if (!live.length) return null;
-    /* ONE ROW PER DATE, every series a column. The series share the x-domain —
-       index i is the same date in all of them — which is what lets one tooltip
-       read them together, and what Recharts needs: rows, not series. */
-    const n = Math.max(...live.map((s) => s.points.length));
-    const longest = live.find((s) => s.points.length === n)!;
-    const rows = longest.points.map((p, i) => {
-      const row: Record<string, string | number> = { date: p.date };
-      for (const s of live) {
-        const v = s.points[i]?.value;
-        if (v !== undefined) row[s.key] = v;
-      }
-      return row;
-    });
-
-    const values = live.flatMap((s) => s.points.map((p) => p.value));
-    if (baseline != null) values.push(baseline);
-    let lo = Math.min(...values), hi = Math.max(...values);
-    if (lo === hi) { lo -= 1; hi += 1; }
-    const span = hi - lo;
-    const nice = niceDomain(lo - span * 0.06, hi + span * 0.06);
-    const step = (nice.hi - nice.lo) / nice.count;
-    const ticks = Array.from({ length: nice.count + 1 }, (_, k) => nice.lo + step * k);
-
-    const config: ChartConfig = Object.fromEntries(live.map((s) => [s.key, {
-      label: s.label,
-      // The palette slot, the same in both themes: `--chart-*` already carries
-      // its own dark value, validated by `dataviz/scripts/validate_palette.js`.
-      colors: { light: [s.color], dark: [s.color] },
-    }]));
-    return { rows, ticks, domain: [nice.lo, nice.hi] as [number, number], config };
-  }, [live, baseline]);
-
-  if (!model) return <div className="py-10 text-center text-[12.5px] text-muted-foreground">Not enough data yet.</div>;
+  const n = m.dates.length;
+  const days = (Date.parse(m.dates.at(-1)!) - Date.parse(m.dates[0]!)) / 86_400_000;
+  const name = (d: string) => xFormat ? xFormat(d) : days > LONG ? monthLabel(d) : formatDate(d, df);
+  const i = at === null ? null : Math.min(at, n - 1);
+  const labelY = spread(m.lines.map((l) => l.last.y), APART);
+  const markerIn = marker && marker.value >= m.lo && marker.value <= m.hi;
 
   return (
-    <div className="w-full">
-      {/* Legend with the latest value, so identity never rests on colour alone
-          and the figure the line ends on is legible without hovering.
-
-          `format` RETURNS A STRING shared with the axis and tooltip. Their
-          formatters mask currency amounts too; this ordinary-text legend and
-          the marker's sentence use `WithAmounts` so they support a keyboard peek.
-          A growth index's bare "120" is not money and stays readable. */}
-      {live.length > 1 && (
-        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          {live.map((s) => (
-            <span key={s.key} className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-              <span className="h-0.5 w-4 rounded-full" style={{ background: s.color }} aria-hidden />
-              {s.label}
-              <span className="font-semibold tnum text-foreground">
-                <WithAmounts text={format(s.points.at(-1)!.value)} />
-              </span>
-            </span>
-          ))}
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-4 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,136px)]">
+        <dl className="col-span-2 flex flex-wrap gap-x-6 gap-y-1 sm:relative sm:order-3 sm:col-span-1 sm:block">
+          {m.lines.map((l, k) => {
+            const value = i === null ? l.last.value : l.points[i]?.value;
+            return (
+              <div key={l.key} data-line={l.key} style={{ "--y": `${labelY[k]}%` } as CSSProperties}
+                className="sm:absolute sm:inset-x-0 sm:top-(--y) sm:-translate-y-1/2">
+                <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span aria-hidden className="h-0.5 w-3 shrink-0" style={{ background: l.color }} />{l.label}
+                </dt>
+                <dd className="text-xl font-semibold tnum">{value === undefined ? "–" : <WithAmounts text={format(value)} />}</dd>
+              </div>
+            );
+          })}
+        </dl>
+        <div aria-hidden className="-my-2.5 flex flex-col-reverse justify-between text-sm text-muted-foreground sm:order-1"
+          style={{ height: height + 20 }}>
+          {m.ticks.map((t) => <span key={t} className="tnum">{privateText(format(t))}</span>)}
         </div>
-      )}
-
-      {/* THE HEIGHT IS ON A WRAPPER, because Recharts' ResponsiveContainer
-          measures its parent and EvilCharts' only default is `aspect-video` —
-          without one of the two the chart measures zero and draws nothing. */}
-      <div style={{ height }}>
-      <EvilAreaChart
-        data={model.rows}
-        config={model.config}
-        className="aspect-auto h-full w-full"
-        chartProps={{ margin: { top: 8, right: 8, bottom: 0, left: 0 } }}
-        animationType={streaming ? "none" : "left-to-right"}
-      >
-        <Grid />
-        <XAxis dataKey="date" tickFormatter={(d: string) => (xFormat ? xFormat(d) : d.slice(0, 7))} minTickGap={48} />
-        <YAxis domain={model.domain} ticks={model.ticks} tickFormatter={(n: number) => privateText(format(n))} width={72} />
-        {marker && marker.value >= model.domain[0] && marker.value <= model.domain[1] && (
-          <ReferenceLine y={marker.value} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
-        )}
-        {baseline != null && (
-          <ReferenceLine y={baseline} stroke="var(--muted-foreground)" strokeDasharray="3 3" strokeOpacity={0.7} />
-        )}
-        {live.map((s) => (
-          <Area
-            key={s.key}
-            dataKey={s.key}
-            variant="gradient"
-            strokeVariant={s.dashed ? "dashed" : "solid"}
-            strokeWidth={2}
-            /* Only the series marked `area` is filled. Two stacked gradients
-               would read as a stacked chart, which this is not. */
-            areaProps={s.area ? undefined : { dataKey: s.key, fill: "none" }}
-          />
-        ))}
-        <Tooltip valueFormatter={(n) => privateText(format(n))} labelFormatter={xFormat ? (l) => xFormat(String(l)) : undefined} />
-      </EvilAreaChart>
+        <div aria-hidden data-slot="plot" className="relative touch-pan-y sm:order-2" style={{ height }}
+          onPointerMove={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            if (box.width > 0) setAt(Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * (n - 1)));
+          }}
+          onPointerLeave={() => setAt(null)}>
+          <div className="absolute inset-0 flex flex-col justify-between">
+            {m.ticks.map((t) => <span key={t} className="h-px bg-border" />)}
+          </div>
+          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible"
+            fill="none" strokeLinejoin="round" strokeLinecap="round">
+            {gap && m.between && <path d={m.between} style={{ fill: m.lines[0]!.color, fillOpacity: 0.14 }} />}
+            {m.under && <path d={m.under} style={{ fill: m.lines[0]!.color, fillOpacity: 0.08 }} />}
+            {baseline !== undefined && <Level y={yOf(m, baseline)} />}
+            {markerIn && <Level y={yOf(m, marker.value)} dashed />}
+            {[...m.lines].reverse().map((l) => (
+              <path key={l.key} d={l.path} vectorEffect="non-scaling-stroke" strokeWidth={l.key === m.lines[0]!.key ? 3 : 2}
+                style={{ stroke: l.color }} />
+            ))}
+          </svg>
+          {i !== null && (
+            <>
+              <span className="absolute inset-y-0 w-px bg-foreground/40" style={{ left: `${xOf(n, i)}%` }} />
+              {m.lines.map((l) => l.points[i] && (
+                <span key={l.key} className="absolute size-2.5 -translate-1/2 rounded-full border-2 border-background"
+                  style={{ left: `${xOf(n, i)}%`, top: `${yOf(m, l.points[i]!.value)}%`, background: l.color }} />
+              ))}
+            </>
+          )}
+          <div data-slot="time-axis" className="absolute inset-x-0 top-full mt-2 h-5 text-sm whitespace-nowrap text-muted-foreground">
+            {i === null
+              ? m.marks.map((k, j) => (
+                <span key={k.date} className={cn("absolute",
+                  j === 0 ? "left-0" : j === m.marks.length - 1 ? "right-0" : "-translate-x-1/2 max-sm:hidden")}
+                  style={j > 0 && j < m.marks.length - 1 ? { left: `${k.x}%` } : undefined}>
+                  {name(k.date)}
+                </span>
+              ))
+              /* The day the crosshair is on, kept inside the plot at either end. */
+              : <span className="absolute font-semibold text-foreground"
+                  style={{ left: `${xOf(n, i)}%`, transform: `translateX(-${xOf(n, i)}%)` }}>
+                  {xFormat ? xFormat(m.dates[i]!) : formatDate(m.dates[i]!, df)}
+                </span>}
+          </div>
+        </div>
       </div>
+      <span aria-hidden className="h-4" />
       {/* THE MARKER IS NAMED UNDER THE CHART, NOT ON IT. A label on the line sat
           wherever the price crossed it and was unreadable exactly then. And a
           marker OFF the chart is said, not dropped — a reader who expects the
           dashed line and finds none would conclude it is not there. */}
       {marker && (
-        <p className="mt-1 text-[11.5px] text-muted-foreground">
-          {marker.value < model.domain[0] || marker.value > model.domain[1]
-            ? <><WithAmounts text={marker.label.charAt(0).toUpperCase() + marker.label.slice(1)} />, is{" "}
-                {marker.value > model.domain[1] ? "above" : "below"} the range drawn.</>
-            : <>Dashed line: <WithAmounts text={marker.label} />.</>}
+        <p className="text-sm text-muted-foreground">
+          {markerIn
+            ? <>Dashed line: <WithAmounts text={marker.label} />.</>
+            : <><WithAmounts text={marker.label.charAt(0).toUpperCase() + marker.label.slice(1)} />, is{" "}
+                {marker.value > m.hi ? "above" : "below"} the range drawn.</>}
         </p>
       )}
     </div>
+  );
+}
+
+function Level({ y, dashed = false }: { y: number; dashed?: boolean }) {
+  return (
+    <path d={`M0 ${y * 10}H1000`} vectorEffect="non-scaling-stroke" strokeWidth={1.5} strokeDasharray={dashed ? "4 4" : undefined}
+      style={{ stroke: "var(--reference)" }} />
   );
 }

@@ -132,7 +132,8 @@ test("THE COMMITMENT FORM CHOOSES A CURRENCY FROM A LIST, on the code it was sav
    which no server render reaches. Each `<Field label="Currency">` must hold the
    picker, and nothing may be a three-character text box — the shape every one
    of the seven had. It counts what it found first: a guard that matched nothing
-   would pass over a regression as readily as over a fix.
+   would pass over a regression as readily as over a fix. Six now: the state
+   provision form went with Goals (#173).
 --------------------------------------------------------------------------- */
 
 const SOURCES = globSync("src/{components,views}/**/*.tsx").filter((f) => !f.includes("__tests__"));
@@ -145,7 +146,7 @@ test("EVERY CURRENCY FIELD IS THE PICKER, AND NO THREE-LETTER TEXT BOX IS LEFT",
     for (const m of src.matchAll(/<Field label="Currency"[\s\S]*?<\/Field>/g)) fields.push({ file, body: m[0] });
     if (/maxLength=\{3\}/.test(src)) boxes.push(file);
   }
-  assert.equal(new Set(fields.map((f) => f.file)).size, 7, `found currency fields in ${fields.map((f) => f.file).join(", ")}`);
+  assert.equal(new Set(fields.map((f) => f.file)).size, 6, `found currency fields in ${fields.map((f) => f.file).join(", ")}`);
   const loose = fields.filter((f) => !f.body.includes("<CurrencyPicker") || f.body.includes("<input"));
   assert.deepEqual(loose.map((f) => f.file), []);
   assert.deepEqual(boxes, []);

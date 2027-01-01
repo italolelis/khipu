@@ -21,7 +21,7 @@ async function fresh() {
 test("A CURRENCY-ONLY PATCH CHANGES THE CURRENCY AND NOTHING ELSE", async () => {
   const ctx = await fresh();
   await updateProfile(ctx, {
-    residence: "DE", taxNotes: "kept", preferences: { dateFormat: "dmy-dot", aiEnabled: false },
+    residence: "DE", taxNotes: "kept", preferences: { dateFormat: "dmy-dot", fetchLogos: false },
   });
 
   const { profile } = await updateProfile(ctx, { currency: "USD" });
@@ -29,5 +29,5 @@ test("A CURRENCY-ONLY PATCH CHANGES THE CURRENCY AND NOTHING ELSE", async () => 
   assert.equal(profile.residence, "DE");
   assert.equal(profile.taxNotes, "kept");
   assert.equal(profile.preferences.dateFormat, "dmy-dot");
-  assert.equal(profile.preferences.aiEnabled, false);
+  assert.equal(profile.preferences.fetchLogos, false);
 });

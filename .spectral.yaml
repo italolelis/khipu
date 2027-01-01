@@ -38,3 +38,19 @@ rules:
   # questions to the maintainer's inbox, and an invented address would be a
   # contact that does not answer. The contact is the project's repository URL.
   must-have-info-contact-email: off
+
+  # A NULLABLE OBJECT IS WRITTEN `type: [object, "null"]` (#205). swift-openapi-generator
+  # drops a property written as `oneOf` with a null branch: it warns, builds, and the
+  # app never sees the field. So the null goes in the type and the object is inlined.
+  no-null-branch:
+    message: 'Write a nullable schema as `type: [object, "null"]`, not as a `null` branch of `oneOf` or `anyOf`'
+    description: Generated clients drop a property whose schema has a `null` branch
+    severity: error
+    given:
+      - $..oneOf[*]
+      - $..anyOf[*]
+    then:
+      field: type
+      function: pattern
+      functionOptions:
+        notMatch: ^null$

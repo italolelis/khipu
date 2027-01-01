@@ -52,7 +52,7 @@ export function Stamp({
   return (
     <p
       data-slot="stamp"
-      className={cn("text-[11px] leading-relaxed text-muted-foreground", className)}
+      className={cn("text-sm text-muted-foreground", className)}
     >
       Built from <span className="tnum">{points.toLocaleString()}</span> {covers}
       {asOf && <> to {stamp ? <Dt iso={asOf} /> : <span className="tnum">{asOf}</span>}</>}

@@ -68,7 +68,6 @@ backup ([Backups](../self-hosting/backups.md)).
 ## One-off tools
 
 `migrate:mt`, `migrate:fk`, `migrate:data` and `verify:data` (the historic move from
-a single-tenant SQLite file to multi-tenant Postgres), `valuation:check` and
-`plan:check` (a live call to the model for one property or plan document) and the
+a single-tenant SQLite file to multi-tenant Postgres) and the
 `migrations:generate` and `schema:parity` developer checks are described in the
 header comment of each script under `scripts/`.

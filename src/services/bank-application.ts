@@ -63,7 +63,7 @@ import { getProfile as readProfile } from "@/lib/profile";
 import { institutionLabel } from "@/lib/sources/registry";
 import { SourceUnreachable } from "@/lib/sources/timeout";
 import {
-  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty,
+  assertMay, defineOperation, OperationNotFound, OperationRefused, assertSession,
   type Ctx, type RunOptions,
 } from "./operation";
 import { AGGREGATOR_ROUTE } from "@/domain/connections";
@@ -237,9 +237,7 @@ async function makeKey(ctx: Ctx, mode: KeyMode, options: RunOptions): Promise<Ge
 }
 
 function sessionOnlyGuard(ctx: Ctx, name: string): void {
-  if (!isFirstParty(ctx.actor)) {
-    throw new PermissionDenied(`${name} can only be done from a signed-in session.`);
-  }
+  assertSession(ctx.actor, name);
   assertMay(ctx, name, "khipu.sources.write");
 }
 

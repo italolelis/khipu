@@ -108,12 +108,8 @@ export function MonthlyReturns({ rows }: { rows: YearReturns[] }) {
     <Section
       title="Monthly returns, since inception"
       description={<>
-        Percentages, time-weighted, so a month you paid money into does not read as a month of
-        gain. Each figure is the same growth index the curve on{" "}
-        <strong>Returns</strong> is drawn from — but this table covers everything, and is{" "}
-        <strong>not</strong>{" "}moved by that view&apos;s chart range. A blank cell is a month
-        with no portfolio in it or a month that has not finished; a month that was measured and
-        did not move reads <span className="tnum">0.0</span>.
+        Percent, with money you paid in taken out. A blank month had no portfolio in it, or has
+        not finished.
         {anyGap && <> Figures marked <Gapped labelled /> were computed with more than a tenth
           of the holdings unpriced; hover any figure for what it was built from.</>}
       </>}
@@ -127,9 +123,9 @@ export function MonthlyReturns({ rows }: { rows: YearReturns[] }) {
           cell slides into the padding strip to the LEFT of the pinned year
           column and shows as a coloured sliver beside the label. */}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12px]">
+        <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="text-[11.5px] font-medium text-muted-foreground">
+            <tr className="text-sm font-medium text-muted-foreground">
               <th scope="col"
                 className="sticky left-0 z-10 border-r border-b border-border bg-card px-2 py-2 text-left">
                 Year
@@ -154,7 +150,7 @@ export function MonthlyReturns({ rows }: { rows: YearReturns[] }) {
                   {/* A part-year is marked in the row header, where it qualifies
                       every figure in the row rather than just the total. */}
                   {r.incomplete && (
-                    <span className="ml-1 text-[10px] font-normal text-muted-foreground"
+                    <span className="ml-1 text-sm font-normal text-muted-foreground"
                       title="Fewer than twelve months — this row is not comparable with a full year, and nothing here is annualised to make it look like one.">
                       part
                     </span>
@@ -245,7 +241,7 @@ function Gapped({ labelled = false }: { labelled?: boolean }) {
      hiding it there leaves a screen reader with "Cells marked were computed
      with…" — a sentence about a symbol it was not told about. */
   return labelled
-    ? <span className="align-super text-[9px] text-muted-foreground" role="img"
+    ? <span className="align-super text-sm text-muted-foreground" role="img"
         aria-label="a small circle">◦</span>
-    : <span aria-hidden className="ml-0.5 align-super text-[9px] text-muted-foreground">◦</span>;
+    : <span aria-hidden className="ml-0.5 align-super text-sm text-muted-foreground">◦</span>;
 }

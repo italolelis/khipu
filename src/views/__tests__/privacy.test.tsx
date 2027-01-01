@@ -25,21 +25,30 @@ for (const [name, re] of [
   ["bank logins are encrypted but the key sits beside the app", /key .{0,40}beside the app/i],
   ["what Auth0 holds", /auth0 holds/i],
   ["Auth0 never holds finances", /never your (money|finances)/i],
-  ["nothing goes to an AI model without your own key", /own openrouter key/i],
-  ["AI is sent on a button press", /press an ai button/i],
-  ["the Settings disclosure is pointed at", /show exactly what gets sent/i],
+  /* Advice was the last model call (#174), and #180 removed the client and deleted any
+     key a reader had saved: the page says it is gone, not kept. */
+  ["nothing goes to an AI model", /never sends anything to an ai model/i],
+  ["a saved OpenRouter key was deleted", /own openrouter key.{0,80}deleted/i],
   ["how to delete everything", /delete everything/i],
 ] as const) {
   test(`it says: ${name}`, () => assert.match(words, re));
 }
 
-test("it links back to the app and names its sources of truth", () => {
+/* It also linked to `/settings`, where the saved model key could be found. The key was
+   deleted by #180 and Settings holds nothing the page talks about, so the link went. */
+test("it links back to the app", () => {
   assert.match(html, /href="\/"/);
-  assert.match(html, /href="\/settings"/);
+  assert.doesNotMatch(html, /href="\/settings"/);
 });
 
 test("it uses no jargon a beginner would trip on", () => {
   assert.doesNotMatch(words, /ciphertext|M2M|machine-to-machine|envelope|argon|webauthn|\bDEK\b/i);
+});
+
+/* THE KEY AND THE SWITCH ARE GONE (#180), so the page promises neither: no AI key among
+   what is stored, and no switch in Settings that turns AI off. */
+test("it claims no AI key is stored and no AI switch exists", () => {
+  assert.doesNotMatch(words, /your ai key|switch in settings that turns ai off|still stored there/i);
 });
 
 test("no placeholder reaches the screen", () => {

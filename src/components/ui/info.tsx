@@ -72,7 +72,7 @@ export function Info({ children, label, className }: {
       <span
         id={id}
         className={cn(
-          "text-[11px] leading-snug text-muted-foreground",
+          "text-sm  text-muted-foreground",
           open ? "block basis-full" : "sr-only",
         )}
       >

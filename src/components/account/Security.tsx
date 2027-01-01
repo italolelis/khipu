@@ -1,5 +1,5 @@
 "use client";
-import { ShieldCheck } from "lucide-react";
+
 import { Callout, Section } from "@/components/ui/section";
 import { SecondStep } from "@/components/account/SecondStep";
 import { SignInMethods } from "@/components/account/SignInMethods";
@@ -44,7 +44,7 @@ export function Security({
   notice?: string | null;
 }) {
   return (
-    <Section icon={ShieldCheck} title="Sign-in & security">
+    <Section title="Sign-in & security">
       <div data-slot="security-status" data-tone={status.tone} className="mb-1">
         <Callout variant={VARIANT[status.tone]}>{status.text}</Callout>
       </div>

@@ -366,7 +366,7 @@ export function GrantDialog({
             <button
               type="button"
               onClick={() => setVesting((v) => !v)}
-              className="flex items-center gap-1 self-start text-[12px] text-muted-foreground hover:text-foreground"
+              className="flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground"
             >
               <ChevronDown className={`size-3.5 transition-transform ${vesting ? "rotate-180" : ""}`} />
               Vesting {form.vestingStart ? "· set" : "· not set"}
@@ -377,7 +377,7 @@ export function GrantDialog({
               grant" button under them read as required; the sentence is what
               turns them into an offer. */}
           {stepped && (
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Optional — leave these empty and the grant is recorded without a schedule.
               You can set them later, or type awkward tranches by hand on the Vesting reading.
             </p>

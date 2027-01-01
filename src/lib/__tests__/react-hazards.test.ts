@@ -262,3 +262,32 @@ test("NO COMPONENT PICKS A COLOUR LITERAL — colour is chosen in `tone.ts`", ()
     "a component names a colour instead of asking `tone.ts` for one, so it cannot "
     + `re-step for the dark theme:\n${offenders.join("\n")}`);
 });
+
+test("NOTHING THAT CHANGES BY ITSELF SITS ABOVE THE PAGE in the frame", () => {
+  /* A page streams in after its frame. A context that changes above it before it has
+   * hydrated makes React discard the server's copy and render the page again in the browser,
+   * with no error and nothing to see: the jobs poll and the theme hook did it to one load in
+   * five while they wrapped `children`. The browser suite met it as a locator finding two of
+   * everything, now and then, which reads as a flake.
+   *
+   * So the page's ancestors are a list, and `Frame` runs no hook that sets state on its own. */
+  const sf = ts.createSourceFile("frame.tsx",
+    readFileSync(join(SRC, "components/chrome/frame.tsx"), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const frame = sf.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === "Frame");
+  assert.ok(frame, "no `Frame` in frame.tsx, so this reads nothing");
+
+  const above: string[][] = [];
+  const hooks = new Set<string>();
+  const visit = (n: ts.Node, tags: string[]) => {
+    if (ts.isCallExpression(n) && /^use[A-Z]/.test(n.expression.getText(sf))) hooks.add(n.expression.getText(sf));
+    if (ts.isJsxExpression(n) && n.expression?.getText(sf) === "children") above.push(tags);
+    const next = ts.isJsxElement(n) ? [...tags, n.openingElement.tagName.getText(sf)] : tags;
+    ts.forEachChild(n, (c) => visit(c, next));
+  };
+  visit(frame, []);
+
+  assert.deepEqual(above, [["CommandPalette", "PrivacyProvider", "FrameInfoContext.Provider", "div"]],
+    "something new wraps the page: if it changes without a click, it belongs in `ChromeState`");
+  assert.deepEqual([...hooks].sort(), ["useMemo", "useRefresh", "useState"],
+    "a hook in `Frame` that sets state after mount re-renders every context above the page");
+});

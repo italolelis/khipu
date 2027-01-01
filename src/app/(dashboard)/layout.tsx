@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AppBar } from "@/components/chrome/app-bar";
 import { Frame } from "@/components/chrome/frame";
 import { DateFormatProvider } from "@/components/ui/date-text";
 import { currentScopeOrWaiting, hasSignUps, signInProvider } from "@/lib/auth/current";
@@ -65,16 +64,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <DateFormatProvider value={profile.preferences.dateFormat}>
       {/* THE RAIL'S STATE IS READ HERE, ON THE SERVER, from a profile this layout
-          already loads for the app bar. So the first paint is the right width —
-          no effect, no measurement, nothing to correct a frame later.
-
-          THE BAR IS INSIDE THE FRAME'S RIGHT-HAND COLUMN, not above the whole
-          thing, and that is what keeps the chrome and the content on one axis: the
-          wordmark, the section menu and the page's own figure all start at the
-          same x whether or not this route has a rail. Spanning the bar across the
-          top instead left it centred on the viewport while the content was centred
-          in what the rail did not take — a 120px disagreement, on two routes
-          only, which is the kind of misalignment that reads as a bug. */}
+          already loads for the rail. So the first paint is the right width —
+          no effect, no measurement, nothing to correct a frame later. */}
       <Frame
         rail={profile.preferences.sidebar}
         privacy={profile.preferences.privacyMode}
@@ -82,18 +73,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         directory={directory}
         owner={profile.owner ?? undefined}
         signedIn={stats.signedIn}
-        bar={
-          <AppBar
-            syncable={stats.syncable} signedIn={stats.signedIn}
-            owner={profile.owner ?? undefined} counts={counts}
-          />
-        }
+        syncable={stats.syncable}
       >
         {/* A real landmark. The sections used to be Radix tab panels, which gave
             each one an accessible region for free; as routes they need saying. */}
-        <main className="mx-auto flex w-full max-w-[1100px] flex-col gap-7 px-5 py-7 pb-24 sm:px-7">
+        <main className="mx-auto flex w-full max-w-[1208px] flex-col gap-4 px-4 pt-4 pb-16 sm:gap-6 sm:px-6 sm:pt-6 lg:px-10">
           {children}
-          <footer className="border-t border-border pt-5 text-[11.5px] leading-relaxed text-muted-foreground">
+          <footer className="mt-10 max-w-[90ch] text-sm text-pretty text-muted-foreground sm:mt-16">
             {/* "Data stays on this machine" WAS NOT TRUE and is gone. With Postgres the
                 history sits on a database server that may be another machine
                 (docs/self-hosting/encryption.md § Where the data sits), with Auth0 your email and sign-in

@@ -11,6 +11,8 @@ import { commitStatement, stageStatement, type PreviewResult } from "@/app/impor
 import { pct } from "@/lib/format";
 import { WithAmounts } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
+import { acceptList } from "@/lib/sources/formats";
+import type { StatementFormat } from "@/lib/sources/types";
 
 /* Who already has a day, in the words `lib/sources/spans.ts` § routeLabel uses.
    Repeated rather than imported: that module reads the adapter registry, which
@@ -54,12 +56,13 @@ const COVERED_BY = {
 
 export type FileSource = {
   id: string; name: string; kind: string; setupHint: string;
+  formats: readonly StatementFormat[];
   /** Only a format Khipu defines itself has one: a blank file to fill in. */
   template?: { href: string; fileName: string; label: string };
 };
 
 const STATUS_TONE: Record<string, string> = {
-  new: "var(--pos)", changed: "var(--chart-4)",
+  new: "var(--pos)", changed: "var(--warn)",
   removed: "var(--neg)", unchanged: "var(--muted-foreground)",
 };
 
@@ -239,15 +242,13 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <label htmlFor="import-source" className="text-muted-foreground">
-          Which bank or broker is this from?
-        </label>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base">
+        <label htmlFor="import-source">Which bank or broker is this from?</label>
         <select
           id="import-source"
           value={forced} onChange={(e) => chooseSource(e.target.value)}
           disabled={pending}
-          className="rounded border border-border bg-background px-2 py-1 text-[12px]"
+          className="min-h-11 rounded-xl border border-input bg-background px-3 text-base"
         >
           {/* THE DEFAULT STAYS THE DEFAULT. Detection handles every source here,
               and naming one by hand is what a reader does when it fails or when
@@ -296,7 +297,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
           {pending
             ? <Loader2 className="size-5 animate-spin text-muted-foreground" />
             : <FileUp className="size-5 text-muted-foreground" />}
-          <p className="text-[13px] font-medium">
+          <p className="text-base font-medium">
             {pending ? "Reading…" : "Drop statement exports here, or click to choose"}
           </p>
           {/* THE ONE PLACE THE PROMISE IS MADE, and it is a guarantee rather than
@@ -306,17 +307,12 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
               whether this was safe. The per-institution hint above says the part
               that was actually useful, for their bank rather than in the
               abstract. */}
-          <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Nothing is written until you have seen what it would change.
           </p>
           <input
             ref={input} type="file" multiple className="sr-only"
-            /* `.ofx` was missing, which greyed out the file this app asks for
-               by name: the Nubank OFX carries the currency, the balance and a
-               stable id, and its CSV carries none of them. An accept list is a
-               filter on what the user can even choose, so anything an adapter
-               can parse belongs in it. */
-            accept=".csv,text/csv,.ofx,application/x-ofx"
+            accept={acceptList(sources.flatMap((s) => s.formats))}
             onChange={(e) => {
               const fs = [...(e.target.files ?? [])];
               if (fs.length) inspect(fs);
@@ -331,7 +327,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
       {plan && preview?.ok && (
         <div className="flex flex-col gap-3.5 rounded-xl bg-surface-2 px-4 py-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[13px] font-semibold">
+            <span className="text-base font-semibold">
               {preview.adapter.name} — {file?.name}
             </span>
             <Badge variant="outline">nothing written yet</Badge>
@@ -358,7 +354,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
           </div>
 
           {plan.range && (
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Covers <span className="font-medium tnum text-foreground">{plan.range.from}</span> to{" "}
               <span className="font-medium tnum text-foreground">{plan.range.to}</span>
               {plan.accounts.some((a) => a.isNew) && (
@@ -395,7 +391,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
 
           {changed.length > 0 && (
             <div className="flex flex-col gap-2">
-              <p className="text-[12px] font-semibold">
+              <p className="text-sm font-semibold">
                 {changed.length} position{changed.length === 1 ? "" : "s"} will change
               </p>
               <DataTable
@@ -409,7 +405,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
                     render: (h) => (
                       <div>
                         <div className="max-w-[16rem] truncate">{h.name}</div>
-                        {h.isin && <div className="text-[11.5px] font-medium text-muted-foreground">{h.isin}</div>}
+                        {h.isin && <div className="text-sm font-medium text-muted-foreground">{h.isin}</div>}
                       </div>
                     ),
                   },
@@ -433,7 +429,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
                     key: "status", header: "", align: "right",
                     render: (h) => (
                       <span
-                        className="inline-flex items-center gap-1 text-[11.5px] font-semibold"
+                        className="inline-flex items-center gap-1 text-sm font-semibold"
                         style={{ color: STATUS_TONE[h.status] }}
                       >
                         {h.status === "new" ? <Plus className="size-3" />
@@ -458,8 +454,8 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
           {plan.summary.warnings.length > 0 && (
             <ul className="flex flex-col gap-1">
               {plan.summary.warnings.map((w, i) => (
-                <li key={i} className="flex gap-1.5 text-[11.5px] leading-relaxed text-muted-foreground">
-                  <TriangleAlert className="mt-0.5 size-3 shrink-0 text-[var(--chart-4)]" aria-hidden />
+                <li key={i} className="flex gap-1.5 text-sm text-muted-foreground">
+                  <TriangleAlert className="mt-0.5 size-3 shrink-0 text-[var(--warn)]" aria-hidden />
                   <WithAmounts text={w} />
                 </li>
               ))}
@@ -495,7 +491,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
                   ? `Importing ${batch.done + 1} of ${batch.total}…`
                   : `Import this and the remaining ${queue.length} without stopping`}
               </Button>
-              <span className="text-[11.5px] text-muted-foreground">
+              <span className="text-sm text-muted-foreground">
                 No further previews. Everything each file changes is still reported at the end.
               </span>
             </div>
@@ -509,7 +505,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
           {done.warnings && done.warnings.length > 0 && (
             <ul className="mt-1.5 flex flex-col gap-1">
               {done.warnings.map((w, i) => (
-                <li key={i} className="text-[11.5px] leading-relaxed text-muted-foreground">— <WithAmounts text={w} /></li>
+                <li key={i} className="text-sm text-muted-foreground">— <WithAmounts text={w} /></li>
               ))}
             </ul>
           )}
@@ -525,11 +521,11 @@ function Figure({ label, value, tone = "default" }: {
 }) {
   return (
     <div className="rounded-lg bg-surface-2 px-3 py-2.5">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className="text-sm text-muted-foreground">{label}</div>
       <div className={cn(
-        "mt-0.5 text-[17px] font-semibold tnum",
+        "mt-0.5 text-base font-semibold tnum",
         tone === "pos" && value > 0 && "text-[var(--pos)]",
-        tone === "warn" && "text-[var(--chart-4)]",
+        tone === "warn" && "text-[var(--warn)]",
       )}>
         {value.toLocaleString()}
       </div>

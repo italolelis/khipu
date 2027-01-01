@@ -121,7 +121,7 @@ export function PeriodFilter({
       type="button" disabled={!p || pending} onClick={() => p && onChange(p.id)}
       aria-label={p ? `${label}: ${p.label}` : label}
       className={cn(
-        "grid size-7 shrink-0 place-items-center rounded-lg border border-border transition-colors",
+        "grid size-10 shrink-0 place-items-center rounded-lg border border-border transition-colors",
         p ? "text-muted-foreground hover:bg-accent hover:text-foreground" : "opacity-30",
         /* `p &&` IS LOAD-BEARING: both utilities have the same specificity, so
            source order wins, and an arrow already dimmed to 0.3 at the end of
@@ -129,7 +129,7 @@ export function PeriodFilter({
         pending && p && "opacity-40",
       )}
     >
-      <Icon className="size-3.5" />
+      <Icon className="size-4" />
     </button>
   );
 
@@ -152,7 +152,7 @@ export function PeriodFilter({
           type="button" onClick={() => setOpen((o) => !o)} disabled={pending}
           aria-haspopup="dialog" aria-expanded={open}
           className={cn(
-            "flex items-center gap-1.5 rounded-lg border border-border px-3 py-1 text-[13px] font-medium",
+            "flex min-h-10 items-center gap-1.5 rounded-lg border border-border px-3 text-base font-medium",
             pending ? "opacity-60" : "hover:bg-accent",
           )}
         >
@@ -178,11 +178,11 @@ export function PeriodFilter({
             />
             <div
               role="dialog" aria-label="Choose a month"
-              className="absolute left-0 z-50 mt-1.5 max-h-[min(60vh,26rem)] w-[19rem] overflow-y-auto rounded-xl border border-border bg-popover p-2.5 shadow-lg"
+              className="absolute left-0 z-50 mt-1.5 max-h-[min(60vh,26rem)] w-[20rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-2.5 shadow-lg"
             >
               {years.map((y) => (
                 <div key={y} className="mb-1.5 last:mb-0">
-                  <p className="px-0.5 pb-1 text-[11px] font-medium text-muted-foreground">
+                  <p className="px-0.5 pb-1 text-sm font-medium text-muted-foreground">
                     {y}
                   </p>
                   {/* A fixed twelve-cell grid, so a month is found by POSITION.
@@ -205,7 +205,7 @@ export function PeriodFilter({
                           aria-current={active || undefined}
                           title={p ? `${p.label}${short(p) ? " — not closed yet" : ""}` : undefined}
                           className={cn(
-                            "relative rounded-md py-1 text-[11.5px] transition-colors",
+                            "relative rounded-md py-2 text-sm transition-colors",
                             !p && "cursor-default text-muted-foreground/25",
                             p && !active && "text-foreground hover:bg-accent",
                             active && "bg-foreground font-medium text-background",
@@ -218,7 +218,7 @@ export function PeriodFilter({
                           {p && short(p) && !active && (
                             <span
                               aria-hidden
-                              className="absolute top-1 right-1 size-1 rounded-full bg-[var(--chart-4)]"
+                              className="absolute top-1 right-1 size-1 rounded-full bg-[var(--warn)]"
                             />
                           )}
                         </button>
@@ -233,7 +233,7 @@ export function PeriodFilter({
                   key={p.id} type="button"
                   onClick={() => { onChange(p.id); setOpen(false); }}
                   className={cn(
-                    "mt-1 w-full rounded-md px-2 py-1 text-left text-[12px]",
+                    "mt-1 w-full rounded-md px-2 py-1 text-left text-sm",
                     p.id === value ? "bg-foreground text-background" : "hover:bg-accent",
                   )}
                 >
@@ -241,8 +241,8 @@ export function PeriodFilter({
                 </button>
               ))}
 
-              <p className="mt-2 border-t border-border pt-1.5 text-[11px] text-muted-foreground">
-                <span className="mr-1 inline-block size-1 -translate-y-0.5 rounded-full bg-[var(--chart-4)]" />
+              <p className="mt-2 border-t border-border pt-1.5 text-sm text-muted-foreground">
+                <span className="mr-1 inline-block size-1 -translate-y-0.5 rounded-full bg-[var(--warn)]" />
                 Not closed yet: the month is still running, or a source has not synced past it.
               </p>
             </div>
@@ -254,7 +254,7 @@ export function PeriodFilter({
 
       {/* Said once, about the month on screen, where it can actually be read. */}
       {short(current) && (
-        <span className="ml-0.5 text-[11.5px] text-[var(--chart-4)]">not closed yet</span>
+        <span className="ml-1 text-base text-[var(--warn)]">Not closed yet</span>
       )}
     </div>
   );

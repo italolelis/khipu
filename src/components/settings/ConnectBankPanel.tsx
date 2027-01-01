@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Landmark, Loader2, Search } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout, Section } from "@/components/ui/section";
@@ -68,10 +68,10 @@ export function BankPicker({
       </label>
 
       <ul className="max-h-60 overflow-auto rounded-lg border border-border" role="radiogroup" aria-label="Banks">
-        {shown.length === 0 && <li className="px-3 py-3 text-[12.5px] text-muted-foreground">No bank matches that search.</li>}
+        {shown.length === 0 && <li className="px-3 py-3 text-base text-muted-foreground">No bank matches that search.</li>}
         {shown.map((b) => (
           <li key={b.sourceId} className="border-b border-border last:border-b-0">
-            <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-[13px] hover:bg-surface-2">
+            <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-base hover:bg-surface-2">
               <input type="radio" name="bank" value={b.name} checked={b.name === selected} onChange={() => onSelect(b.name)} />
               <span className="min-w-0 flex-1 truncate">{b.name}</span>
               {b.beta && <Badge variant="outline">beta</Badge>}
@@ -81,7 +81,7 @@ export function BankPicker({
       </ul>
 
       {chosen && max !== null && (
-        <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
+        <label className="flex flex-wrap items-center gap-2 text-base">
           <span className="font-medium text-muted-foreground">Valid for (days)</span>
           <NumberInput integer value={days} placeholder={String(max)} onValueChange={onDays} className="w-24" />
           <span className="text-muted-foreground">up to {max} days at this bank</span>
@@ -146,7 +146,7 @@ export function ConnectBankPanel({ application, connect, residence }: {
   };
 
   return (
-    <Section icon={Landmark} title="Connect a bank"
+    <Section title="Connect a bank"
       description={ready ? "You sign in at your bank, never here." : undefined}>
       {application.state !== "connected" ? (
         <Callout>
@@ -157,7 +157,7 @@ export function ConnectBankPanel({ application, connect, residence }: {
         <Callout variant="warn">{connect.reason ?? "Connecting a bank is not available here."}</Callout>
       ) : (
         <>
-          <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <label className="flex flex-wrap items-center gap-2 text-base">
             <span className="font-medium text-muted-foreground">Country</span>
             <select value={country} onChange={(e) => chooseCountry(e.target.value)} className={`${inputClass} w-auto`}>
               {!country && <option value="">Choose a country</option>}
@@ -165,10 +165,10 @@ export function ConnectBankPanel({ application, connect, residence }: {
             </select>
           </label>
 
-          {error && <p role="alert" className="text-[12.5px] text-[var(--neg)]">{error}</p>}
+          {error && <p role="alert" className="text-base text-[var(--neg)]">{error}</p>}
 
           {!country ? null : banks === null && !error ? (
-            <p aria-busy="true" className="text-[12.5px] text-muted-foreground">Loading banks…</p>
+            <p aria-busy="true" className="text-base text-muted-foreground">Loading banks…</p>
           ) : banks ? (
             <BankPicker banks={banks} query={query} selected={selected} days={days} pending={pending}
               onQuery={setQuery} onSelect={(n) => { setSelected(n); setDays(""); }} onDays={setDays} onConnect={go} />

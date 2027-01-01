@@ -56,7 +56,7 @@ const draw = (
   pressure: BudgetPressure[] = [],
   prefill: BudgetPrefillRow[] = [],
 ) => render(
-  <Budget summary={s} categories={categories} stats={st} aiConnected={false} pressure={pressure} prefill={prefill} />,
+  <Budget summary={s} categories={categories} stats={st} pressure={pressure} prefill={prefill} />,
 );
 
 test("THE PAGE CONTRACT: with categories and with none", () => {

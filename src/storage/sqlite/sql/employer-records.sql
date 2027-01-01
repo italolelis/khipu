@@ -36,13 +36,6 @@
 -- qualifier and is written the same way here, because a column whose name has to
 -- be quoted in one dialect should look the same in both — the alternative is a
 -- reader concluding the quoting is decoration.
---
--- `watch_news` IS AN INTEGER HERE AND A REAL `boolean` ON POSTGRES, so this
--- projects the column and `../reporting.ts` widens it. Every write on this
--- adapter already does the same thing one level down, inside Drizzle's
--- `integer(…, { mode: "boolean" })`; there is no expression in SQLite SQL that
--- would produce a boolean, so the coercion has to happen on exactly one side and
--- this is the side that cannot express one.
 select
   e.id                    as "id",
   e.user_id               as "userId",
@@ -56,8 +49,6 @@ select
   e.price_source          as "priceSource",
   e.left_on               as "leftOn",
   e.website               as "website",
-  e.watch_news            as "watchNews",
-  e.news_checked_at       as "newsCheckedAt",
   e.note                  as "note",
   e.created_at            as "createdAt",
   (select count(*) from grants g

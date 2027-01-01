@@ -53,6 +53,7 @@ stop when you have what you need.
 | [Design](concepts/design.md) | The page contract, the primitives, the design rules |
 | [Glossary](../GLOSSARY.md) | The words Khipu uses precisely |
 | [Decision records](adr/) | Numbered ADRs: what was decided and why |
+| [Plugin seams](plugins/seams.md) | What each feature removed from core needed from it, for the plugin design |
 | [Roadmap](roadmap.md) | What is unbuilt, and what the hard part of each is |
 | [Research](research/) | The investigations behind features, kept for the reasoning |
 

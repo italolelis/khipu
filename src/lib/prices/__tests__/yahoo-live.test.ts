@@ -140,7 +140,7 @@ test("a currency with no rate is LEFT OUT and named, never summed as if it were 
     spark: parseSpark(spark("X", [1000], 990)),
   });
   assert.equal(live.holdings.length, 0);
-  assert.deepEqual(live.excluded, [{ name: "Tokyo fund", reason: "no exchange rate for JPY" }]);
+  assert.deepEqual(live.excluded, [{ key: "X", name: "Tokyo fund", reason: "no exchange rate for JPY" }]);
 });
 
 test("what cannot be live is named with its reason: a hand value, no listing, a coin", () => {
@@ -158,8 +158,8 @@ test("what cannot be live is named with its reason: a hand value, no listing, a 
   assert.deepEqual(live.excluded.map((e) => e.reason), [
     "valued by hand — a manual figure outranks a feed",
     "no listing to price it against",
+    "the price feed did not answer",
   ]);
-  /* A coin is not excluded, it is ELSEWHERE: the Crypto reading streams it. */
   assert.equal(live.coins, 1);
 });
 
@@ -213,7 +213,7 @@ test("a position with no price at all — no point and no previous close — is 
     securities: [sec({ symbol: "Q" })],
     spark: {},
   });
-  assert.deepEqual(live.excluded, [{ name: "Quiet", reason: "the feed returned nothing for it" }]);
+  assert.deepEqual(live.excluded, [{ key: "Q", name: "Quiet", reason: "the feed returned nothing for it" }]);
 });
 
 test("a live price that DISAGREES with the stored close is left out and the conflict named", () => {
@@ -263,7 +263,7 @@ test("a listing whose quote currency could not be read says THAT, not that it ha
     securities: [sec({ key: "A", symbol: "A", currency: null })],
     spark: parseSpark(spark("A", [1], 1)),
   });
-  assert.deepEqual(live.excluded, [{ name: "Fund", reason: "its quote currency could not be read" }]);
+  assert.deepEqual(live.excluded, [{ key: "A", name: "Fund", reason: "its quote currency could not be read" }]);
 });
 
 test("the trading session is read from the feed, so open and closed are the exchange's answer", () => {

@@ -51,8 +51,8 @@ export function Failure({
         className={cn("size-5 shrink-0", kind === "error" ? TONE_TEXT.neg : TONE_TEXT.muted)}
         aria-hidden
       />
-      <h1 className="text-[19px] leading-snug font-medium tracking-tight text-balance">{title}</h1>
-      <div className="flex flex-col gap-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
+      <h1 className="text-xl font-medium tracking-tight text-balance">{title}</h1>
+      <div className="flex flex-col gap-2.5 text-base text-muted-foreground">
         {children}
       </div>
       {actions && <div className="mt-1 flex flex-wrap items-center gap-2.5">{actions}</div>}
@@ -77,9 +77,9 @@ export function Failure({
 export function Digest({ digest }: { digest?: string }) {
   if (!digest) return null;
   return (
-    <p className="text-[11.5px] text-muted-foreground">
+    <p className="text-sm text-muted-foreground">
       Reference{" "}
-      <code className="rounded border border-border px-1.5 py-0.5 text-[11px]">{digest}</code> — the same
+      <code className="rounded border border-border px-1.5 py-0.5 text-sm">{digest}</code> — the same
       value is in the server log beside the full error.
     </p>
   );

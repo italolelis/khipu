@@ -1,18 +1,18 @@
 import type { CurrencyTotal } from "@/lib/transactions/query";
 
 /* ---------------------------------------------------------------------------
-   What Transactions leads with (ADR-0039).
+   What Transactions leads with (ADR-0048).
 
-   THE BAND LEADS WITH THE TASK WHILE THERE IS ONE. Transactions had no figure of
+   THE PAGE LEADS WITH THE TASK WHILE THERE IS ONE. Transactions had no figure of
    its own: the hero quoted the ledger's row count, which is the one thing the
    page can never be wrong about and never asks anything of the reader. The
-   Review queue is what the page asks of them, so while it has rows the band
-   leads with it, and when it has none the band falls back to the filtered set
+   Review queue is what the page asks of them, so while it has rows the page
+   leads with it, and when it has none the hero falls back to the filtered set
    (its count and its net) so the page still opens on a figure.
 
    THE SWITCH IS ON THE QUEUE'S ROW COUNT, NOT `reviewCount`. `reviewCount` adds
    the model Rules awaiting confirmation, which are work but not rows to sort: a
-   band saying "left to sort" over a queue with nothing in it would be a claim
+   hero saying "left to sort" over a queue with nothing in it would be a claim
    about rows that are not there.
 
    BOTH SETS' MONEY COMES FROM THE SERVER'S GROUPED SUM (`transactionMatches`),

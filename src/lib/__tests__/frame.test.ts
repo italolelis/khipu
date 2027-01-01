@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as navigation from "@/lib/navigation";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences";
 import {
-  FRAME, INSIGHTS, SOURCES, SOURCES_NAV, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
+  FRAME, SOURCES, SOURCES_NAV, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
   SETTINGS_SECTION, SUB_NAVS, subActive, subHref,
 } from "@/lib/navigation";
 
@@ -53,9 +53,8 @@ test("AN UNTOUCHED PROFILE IS `auto`, which is what makes the breakpoint a defau
 });
 
 test("THE BREAKPOINT IS DERIVED FROM THE MEASUREMENT, not chosen beside it", () => {
-  /* `widestTable` and `contentChrome` were measured with Playwright against the
-     real database — the returns matrix needs 814px of content, and `main`'s
-     padding plus the card's costs 106px around it. The breakpoint is the width at
+  /* `widestTable` and `contentChrome` were measured with Playwright: the returns matrix
+     needs 738px of content, and `main`'s padding costs 80px around it. The breakpoint is the width at
      which those fit beside an open rail EXACTLY. Anyone widening the rail without
      re-deriving this fails here rather than shipping a table that silently starts
      scrolling on a 1280px laptop. */
@@ -78,8 +77,8 @@ test("AND THE STYLESHEET CARRIES THE SAME THREE NUMBERS, because CSS cannot read
   assert.match(css, new RegExp(`--rail-icon:\\s*${FRAME.railIcon}px`),
     "globals.css disagrees with FRAME.railIcon");
   /* `max-width` is one pixel under, because the breakpoint is the first width at
-     which the open rail FITS — at 1160 the matrix has exactly nothing to spare,
-     and it is 1159 that must collapse. */
+     which the open rail FITS — at 1034 the matrix has exactly nothing to spare,
+     and it is 1033 that must collapse. */
   assert.match(css, new RegExp(`@media\\s*\\(max-width:\\s*${FRAME.breakpoint - 1}px\\)`),
     `globals.css does not collapse the rail below ${FRAME.breakpoint}px`);
   /* And the phone breakpoint, which was the one number in here that no test held
@@ -135,8 +134,8 @@ test("THE RAIL HAS NO SUBMENU: the lookup and the markup that drew one are gone"
 
 test("A READING IS NEVER NOTHING — an unknown one falls back to the first, it does not blank the page", () => {
   /* The same rule Cashflow applies to `?month=`. A hand-edited or stale URL
-     matched with `===` against a set of component branches renders a hero, an
-     assist and no body at all, which is a convincing empty screen rather than an
+     matched with `===` against a set of component branches renders a hero and
+     no body at all, which is a convincing empty screen rather than an
      error — so validation is the fallback, not a check. */
   for (const nav of SUB_NAVS) {
     const first = nav.items[0]!.key;
@@ -279,9 +278,10 @@ test("SOURCES IS A ROW ABOVE THE GROUPS, not one of the money readings", () => {
     "Sources has been filed inside a group, which makes it one of the readings it feeds");
 
   /* AND THE HEAD IS A NAMED LIST, not "whatever is above the groups". Three rows
-     is the whole of it; a fourth arriving unannounced is how a rail becomes the
-     row of ten peers `navigation.ts` opens by refusing. */
-  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, INSIGHTS, SOURCES],
+     is the whole of it; a third arriving unannounced is how a rail becomes the
+     row of ten peers `navigation.ts` opens by refusing. (Insights was the third
+     until #174 removed it.) */
+  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, SOURCES],
     "the ungrouped head of the rail has changed — argue the new row, then update this");
 });
 
